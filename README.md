@@ -6,7 +6,14 @@ readbook 是一个**本地优先**的电子阅读器：九种常见电子书格�
 
 产品思路参考了开源阅读器 [ReadAware](https://github.com/ahpxex/read-aware)（AGPL-3.0）的功能设定；**readbook 的代码、界面、文案、示例书与图标均为独立实现**，不包含其代码、素材或品牌标识。
 
-- Android APK：[`dist/readbook-0.0.1-debug.apk`](dist/readbook-0.0.1-debug.apk)（11.0 MB，`com.readbook.reader`，版本 0.0.1）
+## 直接下载
+
+- **APK 直链**：<https://github.com/1suien/readbook/raw/main/readbook-0.0.1-debug.apk>
+- **APK 文件页**（点 Download）：<https://github.com/1suien/readbook/blob/main/readbook-0.0.1-debug.apk>
+- **仓库首页**：<https://github.com/1suien/readbook>（根目录即可看到 APK 文件；也可 Code → Download ZIP 下载整包）
+- 本机预览（同一环境）：<http://127.0.0.1:4173/>，APK 也可从 <http://127.0.0.1:4173/readbook-0.0.1-debug.apk> 下载
+
+- Android APK：[`readbook-0.0.1-debug.apk`](readbook-0.0.1-debug.apk)（11.0 MB，`com.readbook.reader`，版本 0.0.1）
 - 截图：[`docs/screenshots/`](docs/screenshots/) · 图集：[`docs/GALLERY.md`](docs/GALLERY.md)
 - 技术栈：React 18 + TypeScript + Vite 5 + Dexie(IndexedDB) + pdf.js 3.11 + JSZip + marked；Android 壳为 Capacitor 6（Core + App 插件）
 - 许可：[MIT](LICENSE)（代码）· [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)（组件、字体与示例内容）
@@ -116,7 +123,7 @@ readbook 是一个**本地优先**的电子阅读器：九种常见电子书格�
 
 | 文件 | 说明 |
 | --- | --- |
-| [`dist/readbook-0.0.1-debug.apk`](dist/readbook-0.0.1-debug.apk) | Android 调试签名 APK，11,043,751 字节。<br>`sha256: 7650020d487d52d4ab727df0a6df572254c588ff7e8f957891e391e4f31acff7` |
+| [`readbook-0.0.1-debug.apk`](readbook-0.0.1-debug.apk) | Android 调试签名 APK，11,043,751 字节。<br>`sha256: 7650020d487d52d4ab727df0a6df572254c588ff7e8f957891e391e4f31acff7` |
 | [`docs/screenshots/`](docs/screenshots/) | 20 张正式截图 + 应用图标（手机 390×844 @2x、桌面 1280×900；`11-settings-prefs.png` 为阅读偏好面板局部） |
 | [`app/`](app/) | 完整源码（Web 应用 + Capacitor Android 工程 + 测试 + 构建脚本） |
 | [`README.md`](README.md) / [`docs/GALLERY.md`](docs/GALLERY.md) | 本文档与截图图集 |
@@ -132,7 +139,7 @@ APK 信息（`aapt2 dump badging` 与 `apksigner verify` 核对）：
 安装方式：
 
 ```bash
-adb install -r dist/readbook-0.0.1-debug.apk
+adb install -r readbook-0.0.1-debug.apk
 # 或者把 APK 拷到手机上，用文件管理器点击安装（需允许“安装未知来源应用”）
 ```
 
@@ -227,7 +234,7 @@ node tests/e2e-formats.mjs     # 31 条
 
 ```
 /root/readbook
-├── dist/readbook-0.0.1-debug.apk      # 交付 APK
+├── readbook-0.0.1-debug.apk      # 交付 APK（仓库根目录，直接下载）
 ├── docs/
 │   ├── GALLERY.md                  # 20 张截图图集与说明
 │   └── screenshots/                # 正式截图 + app-icon.png
