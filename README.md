@@ -8,10 +8,11 @@ readbook 是一个**本地优先**的电子阅读器：九种常见电子书格�
 
 ## 直接下载
 
-- **APK 直链**：<https://github.com/1suien/readbook/raw/main/readbook-0.0.1-debug.apk>
-- **APK 文件页**（点 Download）：<https://github.com/1suien/readbook/blob/main/readbook-0.0.1-debug.apk>
-- **仓库首页**：<https://github.com/1suien/readbook>（根目录即可看到 APK 文件；也可 Code → Download ZIP 下载整包）
-- 本机预览（同一环境）：<http://127.0.0.1:4173/>，APK 也可从 <http://127.0.0.1:4173/readbook-0.0.1-debug.apk> 下载
+- **GitHub Release（推荐）**：<https://github.com/1suien/readbook/releases/tag/v0.0.1> — 打开后在 **Assets** 里点 `readbook-0.0.1-debug.apk` 即可下载
+- **Release 附件直链**：<https://github.com/1suien/readbook/releases/download/v0.0.1/readbook-0.0.1-debug.apk>
+- **仓库内 APK 直链**：<https://github.com/1suien/readbook/raw/main/readbook-0.0.1-debug.apk>
+- **本机预览（同一环境）**：<http://127.0.0.1:4173/>，APK 也可从 <http://127.0.0.1:4173/readbook-0.0.1-debug.apk> 下载
+- 仓库首页：<https://github.com/1suien/readbook>（根目录可见 APK 文件；也可 Code → Download ZIP 下载整包）
 
 - Android APK：[`readbook-0.0.1-debug.apk`](readbook-0.0.1-debug.apk)（11.0 MB，`com.readbook.reader`，版本 0.0.1）
 - 截图：[`docs/screenshots/`](docs/screenshots/) · 图集：[`docs/GALLERY.md`](docs/GALLERY.md)
@@ -200,6 +201,9 @@ GRADLE_USER_HOME=/tmp/gradle-home \
 - 应用图标/启动图由 `scripts/build-android-assets.mjs` 生成（`res/mipmap-*/ic_launcher*.png` 与 `res/drawable-*/splash.png`），应用名/版本在 `android/app/src/main/res/values/strings.xml`、`android/app/build.gradle` 中维护。
 
 ---
+
+
+> 发布提示：仓库已配置 `.github/workflows/release.yml`——推送 `v*` 标签（或手动触发 workflow）时，GitHub Actions 会自动创建/更新对应的 Release，并把根目录的 `readbook-*.apk` 上传为 Release 附件。本次 `v0.0.1` 的 APK 附件即由该工作流生成。
 
 ## 测试与验证
 
