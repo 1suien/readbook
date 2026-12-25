@@ -1,0 +1,54 @@
+name: Release APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          TAG=""
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then TAG="${GITHUB_REF_NAME}"; fi
+          if [ -z "$TAG" ]; then TAG=$(git tag --points-at HEAD | grep -E '^v' | sort -V | tail -1); fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "resolved tag: $TAG"
+
+      - name: Upload APK to GitHub Release
+        if: steps.tag.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -e
+          APK=$(ls readbook-*.apk | head -1)
+          echo "APK: $APK ($(wc -c < "$APK") bytes)"
+          NOTES=$(cat <<'NOTES'
+          readbook 0.0.1 — 本地优先电子阅读器：九种格式、阅读记忆、划线批注、备份迁移。
+
+          - APK：readbook-0.0.1-debug.apk（Android 调试签名；包名 com.readbook.reader；minSdk 22 / targetSdk 34）
+          - 这是调试签名构建，不是发布版签名；未做真机启动验证，详见仓库 README「验证边界」
+          - 安装：把 APK 拷到手机点击安装，或 adb install -r readbook-0.0.1-debug.apk
+          - 完整源码、截图与文档：https://github.com/1suien/readbook
+          NOTES
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+            gh release edit "$TAG" --title "readbook $TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" "$APK" --title "readbook $TAG" --notes "$NOTES" --latest
+          fi
+          gh release view "$TAG"
