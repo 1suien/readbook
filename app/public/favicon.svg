@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#bf5033"/><stop offset="1" stop-color="#9a3820"/></linearGradient></defs>
+  <rect x="4" y="4" width="56" height="56" rx="15" fill="url(#g)"/>
+  <text x="32" y="44" text-anchor="middle" font-family="Noto Serif CJK SC, Songti SC, SimSun, serif" font-size="34" font-weight="600" fill="#fbf3e3">读</text>
+</svg>

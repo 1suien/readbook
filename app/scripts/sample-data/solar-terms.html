@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>二十四节气</title>
+<style>
+  @page { size: 148mm 210mm; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #f3ede0; }
+  body { font-family: "Noto Serif CJK SC", "Noto Serif SC", "Songti SC", serif; color: #2c2b26; -webkit-font-smoothing: antialiased; }
+  .page { width: 148mm; height: 210mm; position: relative; overflow: hidden; page-break-after: always; break-after: page; background: #f5efe2; }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+
+  /* ---------- 封面 ---------- */
+  .cover { background: linear-gradient(165deg, #f7f2e6 0%, #efe6d4 52%, #e6dac2 100%); }
+  .cover .frame { position: absolute; inset: 9mm; border: 0.35mm solid rgba(44, 43, 38, 0.38); }
+  .cover .frame::after { content: ""; position: absolute; inset: 2.2mm; border: 0.16mm solid rgba(44, 43, 38, 0.18); }
+  .cover .sun { position: absolute; left: 24mm; top: 32mm; }
+  .cover .seal { position: absolute; left: 23mm; top: 22mm; width: 12mm; height: 17mm; background: #b0462c; color: #fbf5e8; display: flex; align-items: center; justify-content: center; border-radius: 0.6mm; }
+  .cover .seal span { writing-mode: vertical-rl; font-size: 12pt; letter-spacing: 0.28em; font-weight: 600; }
+  .cover-title { position: absolute; top: 28mm; right: 27mm; writing-mode: vertical-rl; font-size: 44pt; letter-spacing: 0.3em; font-weight: 600; line-height: 1; color: #2b2a25; }
+  .cover-sub { position: absolute; top: 33mm; right: 62mm; writing-mode: vertical-rl; font-size: 12pt; letter-spacing: 0.36em; color: #6a5d4a; }
+  .cover-en { position: absolute; left: 24mm; top: 86mm; font-size: 7.2pt; letter-spacing: 0.3em; color: #8a7c66; max-width: 74mm; }
+  .cover-mount { position: absolute; left: 0; right: 0; bottom: 0; }
+  .cover-foot { position: absolute; left: 24mm; bottom: 17mm; font-size: 8.6pt; letter-spacing: 0.32em; color: #5f543f; }
+  .cover-note { position: absolute; right: 26mm; bottom: 16mm; font-size: 7pt; letter-spacing: 0.28em; color: #8a7c66; }
+
+  /* ---------- 季节页 ---------- */
+  .season { --c: #6f8a5f; }
+  .band { position: absolute; left: 0; top: 0; width: 42mm; height: 100%; background: var(--c); color: #f8f3e8; }
+  .band .big { position: absolute; top: 17mm; left: 0; right: 0; text-align: center; font-size: 56pt; line-height: 1; font-weight: 500; }
+  .band .en { position: absolute; bottom: 22mm; left: 50%; transform: translateX(-50%); writing-mode: vertical-rl; font-size: 7.6pt; letter-spacing: 0.42em; color: rgba(248, 243, 232, 0.72); }
+  .band .phrase { position: absolute; bottom: 44mm; left: 50%; transform: translateX(-50%); writing-mode: vertical-rl; font-size: 10.4pt; letter-spacing: 0.24em; color: rgba(248, 243, 232, 0.9); }
+  .band .dot { position: absolute; top: 34mm; left: 50%; transform: translateX(-50%); width: 1.4mm; height: 1.4mm; border-radius: 50%; background: rgba(248, 243, 232, 0.65); }
+  .terms { position: absolute; left: 56mm; right: 16mm; top: 19mm; bottom: 18mm; }
+  .terms-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 3mm; }
+  .terms-head .k { font-size: 7.4pt; letter-spacing: 0.3em; color: var(--c); }
+  .terms-head .n { font-size: 7pt; letter-spacing: 0.22em; color: #9a8e7a; }
+  .terms-head::after { content: ""; }
+  .rule { height: 0.35mm; background: #2c2b26; opacity: 0.7; margin-bottom: 6mm; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 9mm; row-gap: 9.5mm; }
+  .term { position: relative; padding-top: 3mm; border-top: 0.18mm solid rgba(44, 43, 38, 0.22); }
+  .term .num { position: absolute; top: 3.2mm; right: 0; font-size: 7pt; color: #9a8e7a; letter-spacing: 0.14em; }
+  .term .name { font-size: 21pt; font-weight: 600; letter-spacing: 0.14em; color: #2b2a25; line-height: 1.15; }
+  .term .name::after { content: ""; display: block; width: 5mm; height: 0.5mm; background: var(--c); margin-top: 2.2mm; }
+  .term .date { font-size: 7.2pt; color: #8b7f6b; letter-spacing: 0.1em; margin-top: 2.2mm; }
+  .term .desc { font-size: 9.6pt; color: #4a4438; margin-top: 1.6mm; letter-spacing: 0.04em; }
+  .deco { position: absolute; right: -16mm; top: -16mm; opacity: 0.5; }
+  .s-foot { position: absolute; left: 56mm; right: 16mm; bottom: 10mm; display: flex; justify-content: space-between; align-items: center; font-size: 6.8pt; letter-spacing: 0.26em; color: #9a8e7a; }
+  .s-foot .pno { letter-spacing: 0.1em; }
+
+  /* ---------- 尾页 ---------- */
+  .closing { background: linear-gradient(160deg, #f7f2e6 0%, #efe6d4 58%, #e7dcc6 100%); }
+  .closing .frame { position: absolute; inset: 9mm; border: 0.35mm solid rgba(44, 43, 38, 0.34); }
+  .closing .q { position: absolute; left: 26mm; right: 26mm; top: 46mm; font-size: 24pt; line-height: 1.75; letter-spacing: 0.12em; font-weight: 600; color: #2b2a25; }
+  .closing .q em { font-style: normal; color: #b0462c; }
+  .closing .p { position: absolute; left: 26mm; right: 32mm; top: 96mm; font-size: 9.8pt; line-height: 2.05; color: #4a4438; letter-spacing: 0.04em; }
+  .closing .seal { position: absolute; left: 26mm; bottom: 36mm; width: 11mm; height: 16mm; background: #b0462c; color: #fbf5e8; display: flex; align-items: center; justify-content: center; }
+  .closing .seal span { writing-mode: vertical-rl; font-size: 11pt; letter-spacing: 0.25em; font-weight: 600; }
+  .closing .fin { position: absolute; right: 26mm; bottom: 34mm; font-size: 7pt; letter-spacing: 0.32em; color: #8a7c66; text-align: right; line-height: 2.1; }
+  .closing .circle { position: absolute; right: 24mm; top: 28mm; width: 24mm; height: 24mm; border-radius: 50%; border: 0.4mm solid rgba(176, 70, 44, 0.55); }
+  .closing .circle::after { content: ""; position: absolute; inset: 3mm; border-radius: 50%; border: 0.16mm solid rgba(44, 43, 38, 0.25); }
+</style>
+</head>
+<body>
+
+<!-- 封面 -->
+<section class="page cover">
+  <div class="frame"></div>
+  <div class="seal"><span>读</span></div>
+  <svg class="sun" width="120" height="120" viewBox="0 0 120 120">
+    <circle cx="60" cy="60" r="44" fill="rgba(176,70,44,0.10)" stroke="rgba(176,70,44,0.5)" stroke-width="1" />
+    <circle cx="60" cy="60" r="33" fill="none" stroke="rgba(176,70,44,0.28)" stroke-width="0.7" stroke-dasharray="1 4" />
+  </svg>
+  <div class="cover-title">二十四节气</div>
+  <div class="cover-sub">中国人的时间之书</div>
+  <div class="cover-en">THE 24 SOLAR TERMS · A READER</div>
+  <svg class="cover-mount" width="560" height="190" viewBox="0 0 560 190" preserveAspectRatio="none">
+    <path d="M0 150 C60 100 110 130 160 116 C210 102 250 60 300 84 C350 108 380 134 430 118 C480 102 520 74 560 96 L560 190 L0 190 Z" fill="rgba(44,43,38,0.10)" />
+    <path d="M0 168 C70 140 120 150 180 136 C240 122 290 98 340 118 C390 138 440 152 500 138 C525 132 545 124 560 130 L560 190 L0 190 Z" fill="rgba(44,43,38,0.18)" />
+    <path d="M0 184 C80 168 160 176 230 168 C300 160 360 148 420 160 C480 172 520 168 560 162 L560 190 L0 190 Z" fill="rgba(44,43,38,0.30)" />
+    <g stroke="rgba(44,43,38,0.4)" stroke-width="0.8" fill="none">
+      <path d="M120 60 q6 -8 12 0 q6 -8 12 0" />
+      <path d="M170 46 q4 -6 8 0 q4 -6 8 0" />
+    </g>
+  </svg>
+  <div class="cover-foot">春生 · 夏长 · 秋收 · 冬藏</div>
+  <div class="cover-note">readbook · 示例读本</div>
+</section>
+
+<!-- 春 -->
+<section class="page season" style="--c:#6f8a5f">
+  <div class="band">
+    <div class="big">春</div>
+    <div class="dot"></div>
+    <div class="phrase">东风解冻 万物始生</div>
+    <div class="en">SPRING</div>
+  </div>
+  <svg class="deco" width="190" height="190" viewBox="0 0 190 190">
+    <circle cx="95" cy="95" r="80" fill="none" stroke="rgba(111,138,95,0.35)" stroke-width="1" />
+    <circle cx="95" cy="95" r="62" fill="none" stroke="rgba(111,138,95,0.22)" stroke-width="0.8" stroke-dasharray="2 5" />
+  </svg>
+  <div class="terms">
+    <div class="terms-head"><span class="k">春 · SPRING</span><span class="n">01 — 06</span></div>
+    <div class="rule"></div>
+    <div class="grid">
+      <div class="term"><span class="num">01</span><div class="name">立春</div><div class="date">2月3—5日</div><div class="desc">东风解冻，草木初萌。</div></div>
+      <div class="term"><span class="num">02</span><div class="name">雨水</div><div class="date">2月18—20日</div><div class="desc">天街小雨，润物无声。</div></div>
+      <div class="term"><span class="num">03</span><div class="name">惊蛰</div><div class="date">3月5—7日</div><div class="desc">春雷始鸣，蛰虫初醒。</div></div>
+      <div class="term"><span class="num">04</span><div class="name">春分</div><div class="date">3月20—22日</div><div class="desc">昼夜均分，燕子归来。</div></div>
+      <div class="term"><span class="num">05</span><div class="name">清明</div><div class="date">4月4—6日</div><div class="desc">气清景明，慎终追远。</div></div>
+      <div class="term"><span class="num">06</span><div class="name">谷雨</div><div class="date">4月19—21日</div><div class="desc">雨生百谷，春止于此。</div></div>
+    </div>
+  </div>
+  <div class="s-foot"><span>readbook · 二十四节气</span><span class="pno">02</span></div>
+</section>
+
+<!-- 夏 -->
+<section class="page season" style="--c:#b0462c">
+  <div class="band">
+    <div class="big">夏</div>
+    <div class="dot"></div>
+    <div class="phrase">绿荫渐浓 万物并秀</div>
+    <div class="en">SUMMER</div>
+  </div>
+  <svg class="deco" width="190" height="190" viewBox="0 0 190 190">
+    <circle cx="95" cy="95" r="80" fill="none" stroke="rgba(176,70,44,0.32)" stroke-width="1" />
+    <g stroke="rgba(176,70,44,0.26)" stroke-width="0.9">
+      <line x1="95" y1="15" x2="95" y2="175" />
+      <line x1="15" y1="95" x2="175" y2="95" />
+      <line x1="38" y1="38" x2="152" y2="152" />
+      <line x1="152" y1="38" x2="38" y2="152" />
+    </g>
+  </svg>
+  <div class="terms">
+    <div class="terms-head"><span class="k">夏 · SUMMER</span><span class="n">07 — 12</span></div>
+    <div class="rule"></div>
+    <div class="grid">
+      <div class="term"><span class="num">07</span><div class="name">立夏</div><div class="date">5月5—7日</div><div class="desc">万物并秀，绿荫渐浓。</div></div>
+      <div class="term"><span class="num">08</span><div class="name">小满</div><div class="date">5月20—22日</div><div class="desc">麦粒初满，尚有余地。</div></div>
+      <div class="term"><span class="num">09</span><div class="name">芒种</div><div class="date">6月5—7日</div><div class="desc">有芒之谷，可种可收。</div></div>
+      <div class="term"><span class="num">10</span><div class="name">夏至</div><div class="date">6月21—22日</div><div class="desc">日长之至，蝉声四起。</div></div>
+      <div class="term"><span class="num">11</span><div class="name">小暑</div><div class="date">7月6—8日</div><div class="desc">温风至，蟋蟀居壁。</div></div>
+      <div class="term"><span class="num">12</span><div class="name">大暑</div><div class="date">7月22—24日</div><div class="desc">湿热交蒸，萤火明灭。</div></div>
+    </div>
+  </div>
+  <div class="s-foot"><span>readbook · 二十四节气</span><span class="pno">03</span></div>
+</section>
+
+<!-- 秋 -->
+<section class="page season" style="--c:#b08a4a">
+  <div class="band">
+    <div class="big">秋</div>
+    <div class="dot"></div>
+    <div class="phrase">金风玉露 万物收敛</div>
+    <div class="en">AUTUMN</div>
+  </div>
+  <svg class="deco" width="190" height="190" viewBox="0 0 190 190">
+    <circle cx="95" cy="95" r="80" fill="none" stroke="rgba(176,138,74,0.4)" stroke-width="1" />
+    <path d="M40 150 C80 120 120 100 160 46" fill="none" stroke="rgba(44,43,38,0.3)" stroke-width="0.9" />
+    <g fill="rgba(176,138,74,0.55)">
+      <ellipse cx="74" cy="126" rx="10" ry="4" transform="rotate(-32 74 126)" />
+      <ellipse cx="104" cy="100" rx="10" ry="4" transform="rotate(-36 104 100)" />
+      <ellipse cx="134" cy="72" rx="9" ry="3.6" transform="rotate(-40 134 72)" />
+    </g>
+  </svg>
+  <div class="terms">
+    <div class="terms-head"><span class="k">秋 · AUTUMN</span><span class="n">13 — 18</span></div>
+    <div class="rule"></div>
+    <div class="grid">
+      <div class="term"><span class="num">13</span><div class="name">立秋</div><div class="date">8月7—9日</div><div class="desc">凉风有信，梧桐报秋。</div></div>
+      <div class="term"><span class="num">14</span><div class="name">处暑</div><div class="date">8月22—24日</div><div class="desc">暑气至此而止。</div></div>
+      <div class="term"><span class="num">15</span><div class="name">白露</div><div class="date">9月7—9日</div><div class="desc">露凝而白，鸿雁来。</div></div>
+      <div class="term"><span class="num">16</span><div class="name">秋分</div><div class="date">9月22—24日</div><div class="desc">昼夜再均，桂子飘香。</div></div>
+      <div class="term"><span class="num">17</span><div class="name">寒露</div><div class="date">10月8—9日</div><div class="desc">露气寒冷，将凝为霜。</div></div>
+      <div class="term"><span class="num">18</span><div class="name">霜降</div><div class="date">10月23—24日</div><div class="desc">草木黄落，秋深似水。</div></div>
+    </div>
+  </div>
+  <div class="s-foot"><span>readbook · 二十四节气</span><span class="pno">04</span></div>
+</section>
+
+<!-- 冬 -->
+<section class="page season" style="--c:#557080">
+  <div class="band">
+    <div class="big">冬</div>
+    <div class="dot"></div>
+    <div class="phrase">水冰地冻 万物收藏</div>
+    <div class="en">WINTER</div>
+  </div>
+  <svg class="deco" width="190" height="190" viewBox="0 0 190 190">
+    <circle cx="95" cy="95" r="80" fill="none" stroke="rgba(85,112,128,0.4)" stroke-width="1" />
+    <g stroke="rgba(85,112,128,0.5)" stroke-width="1.2" stroke-linecap="round">
+      <line x1="95" y1="40" x2="95" y2="150" />
+      <line x1="48" y1="68" x2="142" y2="122" />
+      <line x1="142" y1="68" x2="48" y2="122" />
+      <line x1="77" y1="52" x2="113" y2="52" />
+      <line x1="77" y1="138" x2="113" y2="138" />
+    </g>
+  </svg>
+  <div class="terms">
+    <div class="terms-head"><span class="k">冬 · WINTER</span><span class="n">19 — 24</span></div>
+    <div class="rule"></div>
+    <div class="grid">
+      <div class="term"><span class="num">19</span><div class="name">立冬</div><div class="date">11月7—8日</div><div class="desc">水始冰，地始冻。</div></div>
+      <div class="term"><span class="num">20</span><div class="name">小雪</div><div class="date">11月22—23日</div><div class="desc">寒云低垂，初雪如絮。</div></div>
+      <div class="term"><span class="num">21</span><div class="name">大雪</div><div class="date">12月6—8日</div><div class="desc">雪盛天地，围炉夜话。</div></div>
+      <div class="term"><span class="num">22</span><div class="name">冬至</div><div class="date">12月21—23日</div><div class="desc">日短之至，一阳初生。</div></div>
+      <div class="term"><span class="num">23</span><div class="name">小寒</div><div class="date">1月5—7日</div><div class="desc">雁北乡，鹊始巢。</div></div>
+      <div class="term"><span class="num">24</span><div class="name">大寒</div><div class="date">1月20—21日</div><div class="desc">岁终天寒，静待春回。</div></div>
+    </div>
+  </div>
+  <div class="s-foot"><span>readbook · 二十四节气</span><span class="pno">05</span></div>
+</section>
+
+<!-- 尾页 -->
+<section class="page closing">
+  <div class="frame"></div>
+  <div class="circle"></div>
+  <div class="q">节气，是中国人<br />写给时间的情书。</div>
+  <div class="p">
+    一年有二十四个节气，像二十四枚小小的钉子，把流水一样的日子钉在四季的墙上。哪一个节气该吃什么，哪一个节气该想念谁，老人们心里都有一本账。<br /><br />
+    愿你把这本书翻到这一页时，窗外正好是某个节气：有风，有光，有一点点刚刚好的凉或暖。
+  </div>
+  <div class="seal"><span>读</span></div>
+  <div class="fin">readbook · 二十四节气<br />示例读本 · 二〇二五</div>
+</section>
+
+</body>
+</html>

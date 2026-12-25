@@ -1,0 +1,312 @@
+# readbook
+
+> 读进去，记得住。
+
+readbook 是一个**本地优先**的电子阅读器：九种常见电子书格式、逐句阅读、划线批注与书签、只依据你书架上原文回答的「阅读记忆」、可选的 BYOK AI 助手、阅读统计，以及不依赖账号的备份与迁移。
+
+产品思路参考了开源阅读器 [ReadAware](https://github.com/ahpxex/read-aware)（AGPL-3.0）的功能设定；**readbook 的代码、界面、文案、示例书与图标均为独立实现**，不包含其代码、素材或品牌标识。
+
+- Android APK：[`dist/readbook-0.0.1-debug.apk`](dist/readbook-0.0.1-debug.apk)（11.0 MB，`com.readbook.reader`，版本 0.0.1）
+- 截图：[`docs/screenshots/`](docs/screenshots/) · 图集：[`docs/GALLERY.md`](docs/GALLERY.md)
+- 技术栈：React 18 + TypeScript + Vite 5 + Dexie(IndexedDB) + pdf.js 3.11 + JSZip + marked；Android 壳为 Capacitor 6（Core + App 插件）
+- 许可：[MIT](LICENSE)（代码）· [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)（组件、字体与示例内容）
+- GitHub 仓库：<https://github.com/1suien/readbook>
+
+---
+
+## 目录
+
+- [功能一览](#功能一览)
+- [界面精选](#界面精选)
+- [交付物与安装](#交付物与安装)
+- [从源码运行](#从源码运行)
+- [测试与验证](#测试与验证)
+- [项目结构](#项目结构)
+- [数据与隐私](#数据与隐私)
+- [设计说明](#设计说明)
+- [与 ReadAware 的关系](#与-readaware-的关系)
+- [已知限制](#已知限制)
+- [示例内容与许可](#示例内容与许可)
+
+---
+
+## 功能一览
+
+### 书架与导入
+
+- 九种格式：**TXT / Markdown / HTML / EPUB / FB2 / DOCX / ODT / PDF / CBZ**，支持一次选择多个文件导入（Android 走系统文件选择器；自动识别编码、从 EPUB/FB2/HTML/DOCX/ODT 中提取书名、作者、简介与目录）。
+- 首次启动自动放入 6 本示例读本（见下文），可直接体验；可在「我的」里一键补回示例读本。
+- 书架：继续阅读卡片、封面墙、书架搜索（书名/作者/标签）、状态筛选（全部/想读/在读/读完）、排序（最近阅读/加入时间/书名）、阅读进度条、格式与状态标签。
+- **重复导入不覆盖批注与进度**：书籍编号由内容哈希得出，重新导入同一文件会自动接回划线、书签、进度与阅读时长。
+- 不支持的格式（如 MOBI/AZW3/CBR 等）会在导入结果里明确说明，不影响其它文件。
+
+### 阅读
+
+- 重排格式（TXT/MD/HTML/EPUB/FB2/DOCX/ODT）：按章 CSS 分栏分页，**左右点击两侧翻页、点中间或向下轻扫收起/展开上下工具栏**；桌面支持方向键、PageUp/PageDown、空格、滚轮与鼠标拖拽；移动端支持左右滑动；章节末尾自动接下一章。
+- 阅读设置（Aa）：**四种主题**（纸白 / 护眼 / 夜墨 / 羊皮）、字体（宋体 / 黑体 / 系统默认）、字号 15–27、行距三档、页边距三档，全部记住；内置 **ReadBook Serif**（思源宋体子集）保证排版一致，英文书自动关闭两端对齐并启用连字符。
+- **逐句聚焦**：压暗当前句以外的内容，提供「上一句 / 下一句」，轻点两侧同样移动；聚焦句不在当前页时自动翻页，读完本章自动进入下一章。
+- 目录与**全文搜索**（最多 80 条结果，带上下文，点击跳回原文位置）。
+- 书签：一键给当前页加书签，在「批注与书签」里回看、跳转、删除。
+- PDF 与 CBZ 为**整页阅读**：点击两侧 / 方向键 / 滚轮 / 滑动翻页；PDF 会提取每页文字用于**书内搜索与阅读记忆**，但两种整页格式都不支持划线与逐句聚焦；CBZ 为纯图片，不参与文字检索。
+- 阅读计时：阅读器打开期间按 10 秒节拍累计时长与翻页数，隐藏页面与退出时也会结算；进度实时保存，刷新/重开自动回到上次位置。
+
+### 划线、批注与书签
+
+- 长按或拖选文字弹出工具条：**4 种颜色**（琥珀 / 苔绿 / 湖蓝 / 胭脂）立刻划线，或「写笔记」先划线下笔；已有划线可随后点开补写/修改笔记与换色，也可以删除。
+- 划线按「章内字符偏移」锚定，字号、字体、主题、窗口尺寸变化后仍会落在原句上（重新分页不影响位置）。
+- 批注与书签抽屉：按当前书汇总，点击跳回原文；「给当前页加书签」后自动切到书签页。
+- 书籍详情页展示划线与书签列表，可直接编辑/删除。
+
+### 阅读记忆
+
+- 对每本有文字的书籍**切块建立本机检索索引**（BM25，中英分词），划线与笔记也会进入检索。
+- 提问只依据「当前范围」（全部书架或某一本书）里的原文与划线作答，答案下方附**出处卡片**，点击直接跳到书中那一段或 PDF 那一页。
+- 默认 **「本机摘录」模式**：完全离线，只从原文中挑句子并列出引用，不编造书里没有的内容。
+- 可选 **AI 回答**：填入任意 OpenAI 兼容接口（地址/模型/密钥，内置 OpenAI、DeepSeek、通义千问、本机 Ollama 预设），检索到的片段作为上下文交给模型，要求标注 `[1][2]` 出处；流式显示、逐条对应出处卡片；接口不可用时自动降级为本机摘录并说明原因。
+- 对话按范围分别保存（全部书架 / 每本书），可清空；刷新后保留。
+
+### 阅读统计
+
+- 今日阅读、连续阅读天数、累计时长与累计翻页；最近 14 天柱状图（柱下只标日号，今天高亮）；读得最久的书排行；在读数 / 读完数 / 划线与笔记 / 书签 / 读过天数 / 最长连续天数。
+- 数据只保存在本机，可在「我的 → 数据与备份」中带走。
+
+### 备份、迁移与隐私
+
+- **备份口令**：`RB1:` 开头的文本，适合复制到聊天窗口/备忘录保存；不含封面，仅含文字记录（书目信息、划线、书签、进度、统计、记忆对话）。
+- **完整备份文件**：`.readbook.json`，可包含封面；导出时会弹出备份内容，可「下载文件」或「复制备份文本」——手机上若 WebView 不支持直接下载，复制文本同样能在「恢复备份」中粘贴识别。
+- **恢复**：粘贴备份口令/JSON 文本，或选择 `.readbook.json` 文件；先校验并预览（书目、划线/笔记、书签、对话、阅读天数、是否含封面），再选择**合并恢复**或**覆盖恢复**。恢复后重新导入同一本书的文件，即可按内容哈希接回全部痕迹。
+- 备份中**不含书籍正文、PDF/CBZ 原始文件与 AI 密钥**。
+- 清空全部本机数据需二次确认；清空后示例读本会自动补回。
+- **无账号、无广告、无埋点**；应用不主动联网，只有在你主动开启「用 AI 组织回答」并提问时，才会访问你填写的接口。
+
+### 适配
+
+- 手机 390×844 优先设计（底部标签栏：书架 / 记忆 / 统计 / 我的）；桌面 ≥960px 自动切为左侧导航 + 居中内容；阅读器全屏沉浸、无导航栏。
+- Android 实体返回键：先关弹层/清选区 → 记忆单书回全部 → 阅读器回书籍详情 → 其它页回书架 → 书架退到后台（`@capacitor/app`）。
+- 允许明文 HTTP（`usesCleartextTraffic`），以便连接局域网内的 Ollama 等本机 AI 服务；不申请额外运行时权限（清单中只有 `INTERNET`，以及 AndroidX 自动加入的应用私有权限 `com.readbook.reader.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`）。
+
+---
+
+## 界面精选
+
+> 全部截图由 Playwright 在真实构建产物上拍摄；完整 20 张见 [docs/GALLERY.md](docs/GALLERY.md)。
+> 说明：**阅读统计截图在拍摄前写入了演示数据**（最近 14 天的阅读记录与书目时长），其余截图为真实交互产生的数据；**AI 回答截图使用本地模拟的 OpenAI 兼容 SSE 接口**，未连接真实模型。
+
+| 书架 | 阅读 · 第三章 | 逐句聚焦（夜墨） | 批注与书签 |
+| --- | --- | --- | --- |
+| ![书架](docs/screenshots/01-library.png) | ![阅读器](docs/screenshots/03-reader-chapter.png) | ![逐句聚焦](docs/screenshots/06-reader-focus.png) | ![批注与书签](docs/screenshots/07-reader-marks.png) |
+
+| 阅读记忆 · 本机摘录 | 阅读记忆 · AI 回答 |
+| --- | --- |
+| ![本机摘录](docs/screenshots/08-memory-offline.png) | ![AI 回答](docs/screenshots/09-memory-ai.png) |
+
+| 书籍详情 | 阅读设置 | 数据与备份 |
+| --- | --- | --- |
+| ![详情](docs/screenshots/02-detail.png) | ![阅读设置](docs/screenshots/05-reader-aa.png) | ![备份口令](docs/screenshots/14-backup-code.png) |
+
+| PDF · 二十四节气 | CBZ · 檐下 | EPUB · The Gift of the Magi |
+| --- | --- | --- |
+| ![PDF](docs/screenshots/15-reader-pdf.png) | ![CBZ](docs/screenshots/16-reader-cbz.png) | ![EPUB](docs/screenshots/17-reader-epub.png) |
+
+![桌面端书架](docs/screenshots/18-desktop-library.png)
+
+---
+
+## 交付物与安装
+
+| 文件 | 说明 |
+| --- | --- |
+| [`dist/readbook-0.0.1-debug.apk`](dist/readbook-0.0.1-debug.apk) | Android 调试签名 APK，11,043,751 字节。<br>`sha256: 7650020d487d52d4ab727df0a6df572254c588ff7e8f957891e391e4f31acff7` |
+| [`docs/screenshots/`](docs/screenshots/) | 20 张正式截图 + 应用图标（手机 390×844 @2x、桌面 1280×900；`11-settings-prefs.png` 为阅读偏好面板局部） |
+| [`app/`](app/) | 完整源码（Web 应用 + Capacitor Android 工程 + 测试 + 构建脚本） |
+| [`README.md`](README.md) / [`docs/GALLERY.md`](docs/GALLERY.md) | 本文档与截图图集 |
+
+APK 信息（`aapt2 dump badging` 与 `apksigner verify` 核对）：
+
+- package `com.readbook.reader`，versionName `0.0.1`，versionCode `1`
+- 应用名「readbook」，启动 Activity `com.readbook.reader.MainActivity`
+- minSdk 22（Android 5.1），targetSdk / compileSdk 34；仅 `INTERNET` 与 AndroidX 自带的应用私有权限
+- debug 签名（APK Signature Scheme v1 + v2，`apksigner verify` 通过），**不是发布版签名**
+- 已包含：最新 Web 构建产物、6 本示例书与封面、PDF 字体与 worker、应用图标与启动图（全部密度）
+
+安装方式：
+
+```bash
+adb install -r dist/readbook-0.0.1-debug.apk
+# 或者把 APK 拷到手机上，用文件管理器点击安装（需允许“安装未知来源应用”）
+```
+
+> **验证边界（如实说明）**：本构建环境没有 Android 设备或模拟器，APK **未做真机启动验证**；已完成的验证是：Web 端全量单元测试与 202 条 Playwright E2E、`tsc --noEmit`、`vite build`、Gradle `assembleDebug` 成功、`aapt2` 包信息核对、`apksigner` 签名校验，以及核对 APK 内包含的 Web 产物哈希与 `dist/` 一致。Android 侧特有逻辑（实体返回键、文件选择器、明文 HTTP、备份文本复制降级）在 Web 端以同一套 React 代码实现并做了行为测试，但未在 WebView 内实测。
+
+---
+
+## 从源码运行
+
+环境：Node.js ≥ 20、npm；Web 端无其它系统依赖。本仓库的开发环境为 Node 24 / npm 11。
+
+```bash
+git clone https://github.com/1suien/readbook.git
+cd readbook/app
+npm install
+npm run dev        # http://127.0.0.1:5173
+npm run build      # 产物在 app/dist（会自动拷入 pdf.js 的 cmaps 与 standard_fonts）
+npm run preview    # http://127.0.0.1:4173
+```
+
+### 重新生成示例书与 Android 资源
+
+```bash
+cd app
+source ../tools/browser-env.sh          # 仅本机环境需要：补齐 Chromium 共享库与字体
+node scripts/build-samples.mjs          # 生成 public/samples 下的 6 本示例书与封面（依赖 Playwright+Chromium 渲染 PDF/CBZ）
+node scripts/build-android-assets.mjs   # 生成 Android 各密度图标与启动图到 android/app/src/main/res
+node scripts/build-docs-shots.mjs       # 生成 README 截图到 ../docs/screenshots（需要 4173 预览服务）
+```
+
+> 示例书源文件在 `app/scripts/sample-data/`（原创文章与公版文本、原创设计 PDF/CBZ 源 HTML），可改后重跑 `build-samples.mjs`；`readbook-manual.md` 在源目录与 `public/samples/` 各有一份，需保持同步。
+
+### 重新构建 Android APK
+
+前置：JDK 17、Android SDK（platform 34 + build-tools 34）、可用的 Gradle 8.2.1 缓存。本环境里 Gradle 缓存位于 `/tmp/gradle-home`，aapt2 位于 `/opt/toolchain/aapt2-bin/aapt2`。
+
+```bash
+cd app
+npm install
+npm run build
+NODE_OPTIONS="--require /tmp/patch-userinfo.cjs" npx cap sync android   # 本机 Node os.userInfo 兼容 shim；普通环境直接 npx cap sync android
+cd android
+printf 'sdk.dir=/opt/android-sdk\n' > local.properties
+JAVA_HOME=/opt/toolchain/jdk17 PATH=/opt/toolchain/jdk17/bin:$PATH \
+GRADLE_USER_HOME=/tmp/gradle-home \
+./gradlew --no-daemon --max-workers=2 \
+  -Pandroid.aapt2FromMavenOverride=/opt/toolchain/aapt2-bin/aapt2 \
+  -Dorg.gradle.jvmargs="-Xmx900m -XX:MaxMetaspaceSize=320m -Dfile.encoding=UTF-8" \
+  assembleDebug
+# 输出：app/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+说明：
+
+- `gradle/wrapper/gradle-wrapper.properties` 已改为使用本机缓存的 `gradle-8.2.1-bin.zip`（原模板为 `-all`）。
+- 首次构建时若本地 Maven 缓存缺少 `com.google.guava:listenablefuture:1.0`，需要联网一次（本次构建中 Gradle 从 Maven Central 拉取成功）；之后可加 `--offline` 离线构建。
+- `capacitor.config.ts`：`appId: com.readbook.reader`、`appName: readbook`、`webDir: dist`、`server.androidScheme: https`。
+- 应用图标/启动图由 `scripts/build-android-assets.mjs` 生成（`res/mipmap-*/ic_launcher*.png` 与 `res/drawable-*/splash.png`），应用名/版本在 `android/app/src/main/res/values/strings.xml`、`android/app/build.gradle` 中维护。
+
+---
+
+## 测试与验证
+
+三套 E2E 共 **202 条断言**，单元测试 **79 条**，全部通过；`tsc --noEmit` 通过。
+
+```bash
+cd app
+npm test             # tsc --noEmit + tests/unit.mjs（79 条）
+npm run build
+npm run test:e2e     # 需要 Chromium（本机经 tools/browser-env.sh 配置）；自动起 4173 静态服务并顺序运行三套 E2E
+# 或单独跑：
+source ../tools/browser-env.sh
+node tests/e2e-core.mjs        # 77 条
+node tests/e2e-features.mjs    # 94 条
+node tests/e2e-formats.mjs     # 31 条
+```
+
+| 套件 | 条数 | 覆盖内容 |
+| --- | --- | --- |
+| `tests/unit.mjs` | 79 | 示例 EPUB（mimetype/OPF/spine/封面/正文）与 CBZ（7 张 JPEG）结构、PDF 页数与内嵌字体、FB2 三篇；6 本示例文件/封面/关键句、慢读记 5 章与字数、手册 8 章与产品承诺关键词；源码抽查（九种格式、阅读器按钮、设置页 testid、`normalizePdfText`、关键 CSS 类、字体 3 个 `@font-face` 等） |
+| `tests/e2e-core.mjs` | 77 | 首启播种、搜索/筛选、TXT 导入与重复导入接回、详情状态/评分（0.5 步进）/标签/编辑信息、文字书分页与翻页、工具栏显隐、Aa 主题/字体/字号、目录跳章、划词高亮与写笔记、批注/书签抽屉与加书签、逐句聚焦、高亮点击补写、阅读计时与进度、刷新保持、记忆示例问题与出处跳转、单书范围、自定义提问、统计、控制台无报错 |
+| `tests/e2e-features.mjs` | 94 | PDF（页数/目录/搜索“立春”跳第 2 页/书签/计时/文本块）、CBZ（7 页/无搜索无 Aa/跳页/书签）、EPUB、FB2、MD 阅读；AI：配置保存、测试连接、SSE 流式回答、`[1]` 引用与出处卡片、关闭服务后降级提示；备份：导出弹窗 JSON、下载一致性、生成 `RB1:` 口令、清空、恢复合并、划线重新锚定；桌面 1280×900 布局、键盘与滚轮翻页 |
+| `tests/e2e-formats.mjs` | 31 | DOCX（标题/作者/两章/列表项）、ODT（两章）、HTML（两章/引用/元数据）导入与阅读；每本建检索块；`.mobi` 不支持提示且不入架；删除确认、详情状态、格式标签、无控制台报错 |
+
+- E2E 用 Playwright Core 驱动 Chromium，手机视口 390×844 @2x + 桌面 1280×900；`tests/fixtures/` 中的 DOCX/ODT/HTML/TXT（《夜航船》）由 `scripts/build-fixtures.mjs` 生成，运行 E2E 前会自动重建。
+- 截图脚本 `scripts/build-docs-shots.mjs` 自带本地模拟 AI 服务（127.0.0.1:4188），并注入了统计页演示数据；这些只发生在截图用的浏览器 profile 中。
+- 未覆盖：真实 Android 设备/模拟器启动与交互、真实第三方 AI 服务、真实手机上的文件下载/选择器行为。
+
+---
+
+## 项目结构
+
+```
+/root/readbook
+├── dist/readbook-0.0.1-debug.apk      # 交付 APK
+├── docs/
+│   ├── GALLERY.md                  # 20 张截图图集与说明
+│   └── screenshots/                # 正式截图 + app-icon.png
+├── tools/                          # 本机环境辅助（Chromium 共享库、字体、browser-env.sh）
+├── apk_work/                       # 参考 APK 解包分析（只读资料，不参与构建）
+└── app/                            # 应用源码
+    ├── src/
+    │   ├── pages/                  # Library / BookDetail / Reader / Memory / Stats / Settings
+    │   ├── components/             # Cover、Icons、Modal(Confirm/Toasts)、reader/(FlowReader、PagedReader、Sheets、NoteEditor)
+    │   ├── lib/                    # text/importer/pdf/covers/memory/ai/backup/stats/seeds/db/prefs 等
+    │   ├── hooks.ts / App.tsx / main.tsx / styles.css / fonts.css
+    │   └── assets/fonts/           # ReadBook Serif（思源宋体子集，3 个 woff2 切片，约 3.5 MB）
+    ├── public/samples/             # 6 本示例书、封面与 manifest.json
+    ├── scripts/                    # 示例书/图标/截图/测试夹具/PDF.js 资源脚本
+    ├── tests/                      # unit + 三套 E2E + fixtures
+    ├── android/                    # Capacitor Android 工程（图标、启动图、清单、Gradle 配置）
+    ├── capacitor.config.ts, vite.config.ts, tsconfig.json, package.json
+    └── dist/                       # 最新 Web 构建产物（供预览与 cap sync）
+```
+
+### 主要模块
+
+| 模块 | 职责 |
+| --- | --- |
+| `lib/text.ts` | 九种格式解析为统一的 `Chapter/Block` 结构；TXT 编码与章节识别；EPUB 手写 ZIP/OPF 解析（不依赖第三方 EPUB 库）；PDF 文字清理（见设计说明） |
+| `lib/importer.ts` | 基于内容哈希的书籍 ID、重复导入维护、「暂存-导入-入库」流程、封面生成、分块入索引 |
+| `lib/memory.ts` | 分块、BM25 检索、离线摘录回答（`offlineAnswer`）、AI 上下文构建（`buildAiRequest`）、引用抽取（`citationsFromContent`）、句级切分（`chapterSentences`） |
+| `lib/ai.ts` | OpenAI 兼容 `/chat/completions` SSE 流式请求、测试连接、错误归类 |
+| `lib/backup.ts` | 备份快照、`.readbook.json`、`RB1:` 编解码、校验预览、合并/覆盖恢复 |
+| `lib/db.ts` | Dexie 数据库 `readbook-db-v1`（books/contents/annotations/bookmarks/chunks/chat/daily）与读写 API |
+| `pages/ReaderPage.tsx` | 阅读器容器：加载、工具栏、手势/键盘/滚轮、计时、进度、Sheet 管理、跳转定位 |
+| `components/reader/FlowReader.tsx` | 文字书分页引擎（CSS 多栏 + Range 测量）、选区工具条、高亮/笔记渲染、逐句聚焦 |
+| `components/reader/PagedReader.tsx` | PDF/CBZ 整页渲染与翻页 |
+| `pages/MemoryPage.tsx` | 阅读记忆范围、对话、离线/AI 回答、引用跳转 |
+
+---
+
+## 数据与隐私
+
+- 本机数据库：IndexedDB `readbook-db-v1`。仓库：`books`（书目元信息/进度/统计）、`contents`（正文或 PDF/CBZ 二进制）、`annotations`、`bookmarks`、`chunks`（检索块）、`chat`（记忆对话）、`daily`（每日阅读）。偏好与 AI 配置保存在 `localStorage`。
+- 备份内容：书目信息（含状态/评分/标签/进度/阅读时长）、划线/笔记、书签、记忆对话、每日阅读统计、封面（仅完整备份文件）；**不含**书籍正文、PDF/CBZ 原始文件与 AI 密钥。
+- AI 密钥只存在本机浏览器，不写进备份，也不随备份口令迁移。
+- 网络访问仅发生在：你开启「用 AI 组织回答」并提问时请求你填写的接口；测试连接时请求同一接口。应用不加载任何远程脚本、字体、统计或广告资源。
+- 清空本机数据会删除上述 IndexedDB 数据库与偏好；示例读本随后自动重新导入。
+
+---
+
+## 设计说明
+
+- **名字与视觉**：「readbook」取“读一本书，也读一页书”之意；主色米纸 `#f5f1e8`、墨 `#2c2b26`、朱砂 `#b0462c`，衬线标题 + 宋体正文，界面与图标沿用同一枚「读」字朱砂印章；书架使用细点纸纹与书封投影。
+- **字体**：内置 **ReadBook Serif** = 思源宋体（Noto Serif CJK SC）子集，7633 个常用字（GB2312 + 常用标点与约 200 个繁体常用字），切为 3 个 `unicode-range` 切片以适配离线 WebView；源字体以 SIL OFL 1.1 许可分发，子集同样遵循 OFL。系统没有该字体时回退到 Noto Serif CJK / 宋体 / 衬线字体。
+- **分页**：文字书用 CSS 多栏（`column-width = 容器宽`、`column-gap = 40px`）+ `translate3d` 翻页；用 `Range.getBoundingClientRect` 把章内字符偏移换算为页码，因此字号/字体/行距/边距/窗口变化后仍能精确回到原句。高亮与逐句聚焦只在原文本上包 `span`，不改行高，避免破坏分页。
+- **位置锚定**：划线/书签用「章节 + 章内字符偏移」（章内以 `\n` 连接各块）；位置与书籍内容哈希绑定，重复导入自动接回。
+- **PDF 文字提取**：Chromium 导出的 PDF 里，汉字常被映射为部首字（如 `⽴`/`⻚`）且相邻汉字间有空格；`normalizePdfText` 通过 Unicode 部首/兼容区映射还原为统一汉字并清理多余空格，使 PDF 也能被搜索与阅读记忆命中。`textPages` 另存每页纯文本，PDF 的引用卡片按页跳转。
+- **阅读记忆**：BM25（中英分词 + 停用词 + 子串加权）在全部或单书范围内检索，叠加该书划线/笔记；离线回答只摘录原文句子并标注序号，AI 回答把检索片段作为上下文并要求模型标注 `[1][2]`，随后只保留能对应到实际片段的引用。
+- **备份**：书籍内容可重建（重新导入同一文件），因此备份只搬「痕迹」；口令 `RB1:` 为版本化 base64url(JSON)，完整文件为 `.readbook.json`；恢复先校验再预览，合并为按主键 upsert，覆盖为清空重建。
+- **示例书**：全部随应用打包在 `public/samples/`，以 `manifest.json` 描述；首次启动（或补回示例）时导入并生成索引，不联网。
+
+---
+
+## 与 ReadAware 的关系
+
+对参考 APK（ReadAware v0.7.0，`com.readaware.app`，Tauri 2 + SQLite，AGPL-3.0）做了功能层面的拆解：多格式本地书库、划线批注与书签、带出处的本地阅读记忆与 BYOK AI、阅读统计、本地备份、逐句聚焦阅读、示例/元数据管理、无 DRM、无账号。readbook 据此独立实现，**没有**复制其代码、SQL 结构、品牌、图标、文案或示例内容，也未采用插件系统、WebDAV/中继同步、E2E 加密同步等更重的架构；实现了更适合单机离线 WebView 的等价能力（IndexedDB、内容哈希锚定、`RB1:` 备份口令与可复制文本的备份降级、PDF 文本归一化等）。完整对照与差异见 [`docs/GALLERY.md`](docs/GALLERY.md) 末尾的“功能对照”。
+
+---
+
+## 已知限制
+
+- 不支持 MOBI / AZW3 / KF8 / PRC / CBR / CB7 / CBT / RTF（导入时会明确提示；TXT/EPUB/FB2/HTML/MD/DOCX/ODT/PDF/CBZ 之外的格式需先转换）。
+- PDF 与 CBZ 为整页阅读，不支持划线、笔记与逐句聚焦；扫描版 PDF/CBZ 没有 OCR，PDF 文字提取依赖内嵌文字层；DOCX/ODT 只解析正文段落与标题，不保留复杂版式、表格与图片。
+- 阅读记忆的 AI 模式需要可访问的 OpenAI 兼容接口；本机摘录模式完全离线但只摘录、不生成概括性长答。
+- 没有云同步/多设备实时同步；跨设备迁移通过备份文件或备份口令，恢复后需重新导入书籍文件。
+- 统计截图使用演示数据（见截图说明）；APK 为 debug 签名且未做真机启动验证（见“交付物与安装”的验证边界）。
+- 备份不含正文与原始文件；清空数据不可恢复，请先备份。
+
+---
+
+## 示例内容与许可
+
+- 《慢读记》（沈知白）、《readbook 手册》、《檐下》绘本与《二十四节气》PDF 为 readbook 原创；《古文三篇》（陶渊明《桃花源记》、刘禹锡《陋室铭》、柳宗元《小石潭记》）与 O. Henry《The Gift of the Magi》（据 Project Gutenberg #7256）为公版内容。
+- 字体：Noto Serif CJK SC 子集，SIL Open Font License 1.1；应用不包含 ReadAware 的任何资产。
+- readbook 的代码以 MIT 许可发布（见 [`LICENSE`](LICENSE)）；第三方组件、字体与示例内容的许可与出处见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。若公开分发，请保留字体 OFL 声明与公版文本出处说明。

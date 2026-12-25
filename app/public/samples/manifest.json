@@ -1,0 +1,65 @@
+{
+  "generatedAt": "2026-12-25T10:41:30.897Z",
+  "books": [
+    {
+      "id": "slow-reading",
+      "file": "slow-reading.txt",
+      "title": "慢读记",
+      "author": "沈知白",
+      "format": "txt",
+      "cover": "covers/slow.jpg",
+      "description": "五篇关于阅读与记忆的随笔：把一本书读慢，让文字在身上发生。",
+      "size": 9960
+    },
+    {
+      "id": "yanxia",
+      "file": "yanxia.cbz",
+      "title": "檐下",
+      "author": "readbook 绘",
+      "format": "cbz",
+      "cover": "covers/yanxia.jpg",
+      "description": "一本七页的小绘本，画的是小院里的四季，和一只总在屋檐下的猫。",
+      "size": 519553
+    },
+    {
+      "id": "solar-terms",
+      "file": "solar-terms.pdf",
+      "title": "二十四节气",
+      "author": "readbook",
+      "format": "pdf",
+      "cover": "covers/solar-terms.jpg",
+      "description": "二十四枚小小的钉子，把流水一样的日子钉在四季的墙上。",
+      "size": 398041
+    },
+    {
+      "id": "gift-of-the-magi",
+      "file": "gift-of-the-magi.epub",
+      "title": "The Gift of the Magi",
+      "author": "O. Henry",
+      "format": "epub",
+      "cover": "covers/gift.jpg",
+      "description": "A short story about two young lovers and the gifts they give each other on Christmas Eve. 公版短篇。",
+      "size": 54319
+    },
+    {
+      "id": "guwen",
+      "file": "guwen.fb2",
+      "title": "古文三篇",
+      "author": "陶渊明 等",
+      "format": "fb2",
+      "cover": "covers/guwen.jpg",
+      "description": "桃花源记、陋室铭、小石潭记。三篇短短的古文，三种安静的心境。",
+      "size": 3382
+    },
+    {
+      "id": "readbook-manual",
+      "file": "readbook-manual.md",
+      "title": "readbook 手册",
+      "author": "readbook",
+      "format": "md",
+      "cover": "covers/manual.jpg",
+      "description": "readbook 的使用说明：导入、阅读、划线、记忆、备份。",
+      "size": 5231
+    }
+  ]
+}

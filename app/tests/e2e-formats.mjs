@@ -1,0 +1,211 @@
+// readbook E2E · 导入与格式：DOCX / ODT / HTML 导入阅读 + 不支持格式提示
+// 用法：cd app && node scripts/build-fixtures.mjs && source ../tools/browser-env.sh && node tests/e2e-formats.mjs
+import { chromium } from 'playwright-core'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173/'
+const SHOTS = process.env.SHOTS_DIR || '/tmp/e2e-formats'
+const CHROME = process.env.CHROME_BIN || '/root/.cache/ms-playwright/chromium-1248/chrome-linux-arm64/chrome'
+const FIX = path.resolve('tests/fixtures')
+fs.mkdirSync(SHOTS, { recursive: true })
+
+const results = []
+let passed = 0
+let failed = 0
+function check(ok, name, detail = '') {
+  results.push({ ok: Boolean(ok), name, detail })
+  if (ok) {
+    passed++
+    console.log(`  ✓ ${name}`)
+  } else {
+    failed++
+    console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`)
+  }
+}
+
+const browser = await chromium.launch({
+  executablePath: CHROME,
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--font-render-hinting=none'],
+})
+const ctx = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  locale: 'zh-CN',
+})
+const page = await ctx.newPage()
+const consoleErrors = []
+page.on('console', (m) => {
+  if (m.type() === 'error' && !/Failed to load resource.*40[04]/.test(m.text())) consoleErrors.push(m.text())
+})
+page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message))
+
+async function dbRows(store) {
+  return page.evaluate(
+    (store) =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('readbook-db-v1')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const db = open.result
+          const req = db.transaction(store, 'readonly').objectStore(store).getAll()
+          req.onsuccess = () => {
+            const rows = req.result
+            db.close()
+            resolve(rows)
+          }
+          req.onerror = () => reject(req.error)
+        }
+      }),
+    store,
+  )
+}
+
+async function importFile(file, expectCount) {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 8000 }), page.locator('[data-testid="import-button"]').click()])
+  await chooser.setFiles(path.join(FIX, file))
+  if (expectCount) {
+    await page.waitForFunction((n) => document.querySelectorAll('.book-card').length >= n, expectCount, { timeout: 20000 }).catch(() => {})
+  }
+  await page.waitForTimeout(900)
+}
+
+async function openBook(title) {
+  await page.goto(BASE + '#/shelf', { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.book-card', { timeout: 15000 })
+  await page.waitForTimeout(400)
+  await page.locator('.book-card', { hasText: title }).first().click()
+  await page.waitForSelector('.detail-title', { timeout: 10000 })
+  await page.waitForTimeout(450)
+}
+
+async function startReading() {
+  await page.locator('[data-testid="start-reading"]').click()
+  await page.waitForSelector('.reader-page', { timeout: 15000 })
+  await page.waitForSelector('.flow-content', { timeout: 12000 })
+  await page.waitForTimeout(700)
+}
+
+async function openToc() {
+  if (await page.locator('.reader-page.chrome-hidden').count()) {
+    await page.mouse.click(195, 420)
+    await page.waitForTimeout(450)
+  }
+  await page.locator('.reader-page button[aria-label="目录"]').click()
+  await page.waitForSelector('.sheet', { timeout: 5000 })
+  await page.waitForTimeout(300)
+}
+
+console.log('\n[1] 首启 + 导入 DOCX / ODT / HTML')
+await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+await page.waitForFunction(() => document.querySelectorAll('.book-card').length >= 6, null, { timeout: 30000 })
+await page.waitForTimeout(600)
+
+await importFile('雨天札记.docx', 7)
+check((await page.locator('.book-card').count()) === 7, '导入 DOCX 后书架 7 本', `count=${await page.locator('.book-card').count()}`)
+check((await page.locator('.book-card', { hasText: '雨天札记' }).count()) === 1, 'DOCX 标题取自文档属性')
+check((await page.locator('.book-card', { hasText: '林间' }).count()) === 1, 'DOCX 作者取自文档属性')
+
+await importFile('四季的院子.odt', 8)
+check((await page.locator('.book-card').count()) === 8, '导入 ODT 后书架 8 本')
+check((await page.locator('.book-card', { hasText: '四季的院子' }).count()) === 1, 'ODT 标题取自 meta.xml')
+check((await page.locator('.book-card', { hasText: '周小满' }).count()) === 1, 'ODT 作者取自 meta.xml')
+
+await importFile('海边札记.html', 9)
+check((await page.locator('.book-card').count()) === 9, '导入 HTML 后书架 9 本')
+check((await page.locator('.book-card', { hasText: '海边札记' }).count()) === 1, 'HTML 标题取自 <title>')
+check((await page.locator('.book-card', { hasText: '许潮生' }).count()) === 1, 'HTML 作者取自 meta author')
+await page.screenshot({ path: path.join(SHOTS, '01-shelf-9-books.png'), fullPage: true })
+
+const imported = (await dbRows('books')).filter((b) => b.source === 'import')
+check(imported.length === 3, '数据库记录 3 本导入书', `n=${imported.length}`)
+check(imported.every((b) => b.hasContent && b.wordCount > 20), '导入书均有正文与字数')
+check(imported.every((b) => Boolean(b.cover)), '导入书均有占位封面')
+const chunks = await dbRows('chunks')
+for (const title of ['雨天札记', '四季的院子', '海边札记']) {
+  const b = imported.find((x) => x.title === title)
+  check(Boolean(b) && chunks.some((c) => c.bookId === b.id), `《${title}》已建检索块`)
+}
+
+console.log('\n[2] 阅读 DOCX《雨天札记》')
+await openBook('雨天札记')
+check((await page.locator('.pill-format').innerText()).toUpperCase().includes('DOCX'), 'DOCX 格式标签')
+check((await page.locator('.detail-author').innerText()).includes('林间'), 'DOCX 详情显示作者')
+await startReading()
+check((await page.locator('.flow-content .r-li').count()) >= 1, 'DOCX 列表项识别为列表样式')
+await page.screenshot({ path: path.join(SHOTS, '02a-docx-first-chapter.png') })
+await openToc()
+const docxToc = await page.locator('.sheet .toc-list').innerText()
+check(docxToc.includes('第一章 雨天的书') && docxToc.includes('第二章 灯下'), 'DOCX 两章目录', docxToc.replace(/\s+/g, ' ').slice(0, 60))
+await page.locator('.sheet .toc-item', { hasText: '第二章 灯下' }).click()
+await page.waitForTimeout(1100)
+const docxBody = await page.locator('.flow-content').innerText()
+check(docxBody.includes('灯下读旧信'), 'DOCX 正文渲染', docxBody.slice(0, 40).replace(/\n/g, ' '))
+await page.screenshot({ path: path.join(SHOTS, '02-docx-reader.png') })
+await page.locator('.r-back').click()
+await page.waitForSelector('.detail-title', { timeout: 8000 })
+await page.waitForTimeout(500)
+
+console.log('\n[3] 阅读 ODT《四季的院子》')
+await openBook('四季的院子')
+check((await page.locator('.pill-format').innerText()).toUpperCase().includes('ODT'), 'ODT 格式标签')
+await startReading()
+await openToc()
+const odtToc = await page.locator('.sheet .toc-list').innerText()
+check(odtToc.includes('第一辑 早春') && odtToc.includes('第二辑 长夏'), 'ODT 两章目录', odtToc.replace(/\s+/g, ' ').slice(0, 60))
+await page.locator('.sheet .toc-item', { hasText: '第二辑 长夏' }).click()
+await page.waitForTimeout(1100)
+const odtBody = await page.locator('.flow-content').innerText()
+check(odtBody.includes('蝉声把午后拉得很长'), 'ODT 正文渲染', odtBody.slice(0, 40).replace(/\n/g, ' '))
+await page.screenshot({ path: path.join(SHOTS, '03-odt-reader.png') })
+await page.locator('.r-back').click()
+await page.waitForSelector('.detail-title', { timeout: 8000 })
+await page.waitForTimeout(500)
+
+console.log('\n[4] 阅读 HTML《海边札记》')
+await openBook('海边札记')
+check((await page.locator('.pill-format').innerText()).toUpperCase().includes('HTML'), 'HTML 格式标签')
+check((await page.locator('.detail-desc').innerText()).includes('潮水与沙子'), 'HTML description 取自 meta')
+await startReading()
+await openToc()
+const htmlToc = await page.locator('.sheet .toc-list').innerText()
+check(htmlToc.includes('一 潮声') && htmlToc.includes('二 沙上的字'), 'HTML 两章目录', htmlToc.replace(/\s+/g, ' ').slice(0, 60))
+await page.locator('.sheet .toc-item', { hasText: '二 沙上的字' }).click()
+await page.waitForTimeout(1100)
+const htmlBody = await page.locator('.flow-content').innerText()
+check(htmlBody.includes('在沙上写了半个下午的字'), 'HTML 正文渲染', htmlBody.slice(0, 40).replace(/\n/g, ' '))
+check(htmlBody.includes('可写下的时候'), 'HTML 段落完整')
+await page.screenshot({ path: path.join(SHOTS, '04-html-reader.png') })
+await page.locator('.r-back').click()
+await page.waitForSelector('.detail-title', { timeout: 8000 })
+await page.waitForTimeout(500)
+
+console.log('\n[5] 不支持的格式给出明确提示')
+await page.goto(BASE + '#/shelf', { waitUntil: 'domcontentloaded' })
+await page.waitForSelector('.book-card', { timeout: 10000 })
+await page.waitForTimeout(400)
+// 临时生成一个 .mobi 文件
+const mobi = path.join(SHOTS, '旧书.mobi')
+fs.writeFileSync(mobi, Buffer.from('fake mobi content'))
+{
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 8000 }), page.locator('[data-testid="import-button"]').click()])
+  await chooser.setFiles(mobi)
+  await page.waitForSelector('.modal-card', { timeout: 8000 }).catch(() => {})
+  await page.waitForTimeout(500)
+  const modalText = await page.locator('.modal-card').innerText().catch(() => '')
+  check(modalText.includes('MOBI') || modalText.includes('暂不支持'), 'MOBI 文件给出不支持提示', modalText.replace(/\s+/g, ' ').slice(0, 90))
+  await page.screenshot({ path: path.join(SHOTS, '05-unsupported.png') })
+  // 关闭弹窗
+  const okBtn = page.locator('.modal-card .btn, .modal-card button').last()
+  if (await okBtn.count()) await okBtn.click()
+  await page.waitForTimeout(600)
+}
+check((await page.locator('.book-card').count()) === 9, '不支持的文件未加入书架')
+
+check(consoleErrors.length === 0, '全程无控制台报错', consoleErrors.slice(0, 2).join(' | '))
+console.log(`\n结果：${passed} 通过，${failed} 失败`)
+fs.writeFileSync(path.join(SHOTS, 'result.json'), JSON.stringify({ passed, failed, results, consoleErrors }, null, 2))
+await browser.close()
+process.exit(failed > 0 ? 1 : 0)

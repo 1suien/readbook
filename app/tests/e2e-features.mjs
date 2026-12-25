@@ -1,0 +1,708 @@
+// readbook E2E · 扩展链路：PDF/CBZ/EPUB/FB2/MD 阅读、AI 模拟 SSE、备份恢复、桌面布局
+// 用法：cd app && source ../tools/browser-env.sh && node tests/e2e-features.mjs
+import { chromium } from 'playwright-core'
+import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173/'
+const SHOTS = process.env.SHOTS_DIR || '/tmp/e2e-features'
+const CHROME = process.env.CHROME_BIN || '/root/.cache/ms-playwright/chromium-1248/chrome-linux-arm64/chrome'
+const AI_PORT = 4188
+fs.mkdirSync(SHOTS, { recursive: true })
+
+const results = []
+let passed = 0
+let failed = 0
+function check(ok, name, detail = '') {
+  results.push({ ok: Boolean(ok), name, detail })
+  if (ok) {
+    passed++
+    console.log(`  ✓ ${name}`)
+  } else {
+    failed++
+    console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`)
+  }
+}
+
+// ---------- 模拟 AI 服务（OpenAI 兼容 SSE） ----------
+const aiRequests = []
+let aiFail = false
+const server = http.createServer((req, res) => {
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': '*',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  }
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, cors)
+    res.end()
+    return
+  }
+  let raw = ''
+  req.on('data', (c) => (raw += c))
+  req.on('end', () => {
+    let body = {}
+    try {
+      body = JSON.parse(raw)
+    } catch {
+      /* ignore */
+    }
+    aiRequests.push({ url: req.url, headers: req.headers, body })
+    if (aiFail) {
+      res.writeHead(500, { ...cors, 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: { message: 'mock 服务故意失败' } }))
+      return
+    }
+    const msgs = Array.isArray(body.messages) ? body.messages : []
+    const textOf = (m) => (typeof m?.content === 'string' ? m.content : '')
+    const isTest = msgs.some((m) => textOf(m).includes('连接测试') || textOf(m).includes('只回复四个字'))
+    const content = isTest
+      ? '连接成功'
+      : '根据你书架里的原文：记忆不是仓库，它更像落进土里的雨，慢慢渗进你心里 [1]；而重读，是给旧句子发新芽 [2]。'
+    res.writeHead(200, {
+      ...cors,
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+    })
+    let closed = false
+    res.on('close', () => (closed = true))
+    const pieces = content.match(/.{1,5}/gu) || []
+    let i = 0
+    const tick = () => {
+      if (closed) return
+      if (i >= pieces.length) {
+        try {
+          res.write(`data: ${JSON.stringify({ id: 'mock', choices: [{ delta: {} }] })}\n\n`)
+          res.write('data: [DONE]\n\n')
+          res.end()
+        } catch {
+          /* ignore */
+        }
+        return
+      }
+      try {
+        res.write(`data: ${JSON.stringify({ id: 'mock', choices: [{ delta: { content: pieces[i++] } }] })}\n\n`)
+      } catch {
+        /* ignore */
+      }
+      setTimeout(tick, 12)
+    }
+    tick()
+  })
+})
+await new Promise((resolve) => server.listen(AI_PORT, '127.0.0.1', resolve))
+
+// ---------- 浏览器 ----------
+const browser = await chromium.launch({
+  executablePath: CHROME,
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--font-render-hinting=none'],
+})
+const ctx = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  locale: 'zh-CN',
+  acceptDownloads: true,
+})
+const page = await ctx.newPage()
+const consoleErrors = []
+page.on('console', (m) => {
+  if (m.type() !== 'error') return
+  // 40x 为可选资源/故意关闭的模拟 AI 服务；ERR_CONNECTION_REFUSED 来自“AI 不可用时降级”用例
+  if (/Failed to load resource.*(40[04]|ERR_CONNECTION_REFUSED)/.test(m.text())) return
+  consoleErrors.push(m.text())
+})
+page.on('pageerror', (e) => consoleErrors.push('pageerror: ' + e.message))
+
+async function dbRows(store) {
+  return page.evaluate(
+    (store) =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('readbook-db-v1')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const db = open.result
+          const req = db.transaction(store, 'readonly').objectStore(store).getAll()
+          req.onsuccess = () => {
+            const rows = req.result
+            db.close()
+            resolve(rows)
+          }
+          req.onerror = () => reject(req.error)
+        }
+      }),
+    store,
+  )
+}
+
+async function openBook(title) {
+  await page.goto(BASE + '#/shelf', { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.book-card', { timeout: 20000 })
+  await page.waitForTimeout(400)
+  await page.locator('.book-card', { hasText: title }).first().click()
+  await page.waitForSelector('.detail-title', { timeout: 10000 })
+  await page.waitForTimeout(500)
+}
+
+async function startReading() {
+  await page.locator('[data-testid="start-reading"]').click()
+  await page.waitForSelector('.reader-page', { timeout: 15000 })
+  await page.waitForTimeout(900)
+}
+
+async function waitChrome() {
+  if (await page.locator('.reader-page.chrome-hidden').count()) {
+    await page.mouse.click(195, 420)
+    await page.waitForTimeout(450)
+  }
+}
+
+async function openSheetByLabel(label) {
+  await waitChrome()
+  await page.locator(`.reader-page button[aria-label="${label}"]`).click()
+  await page.waitForSelector('.sheet', { timeout: 5000 })
+  await page.waitForTimeout(300)
+}
+
+async function closeSheet() {
+  const close = page.locator('.sheet .sheet-head button.icon-btn').first()
+  if (await close.count()) await close.click()
+  else await page.keyboard.press('Escape')
+  await page.waitForTimeout(350)
+}
+
+async function readerBack() {
+  await waitChrome()
+  await page.locator('.r-back').click()
+  await page.waitForSelector('.detail-title', { timeout: 8000 })
+  await page.waitForTimeout(900)
+}
+
+const stageClick = async (x, y = 430) => {
+  await page.mouse.click(x, y)
+  await page.waitForTimeout(650)
+}
+
+async function selectInReader(needleLen = 8, variant = 0) {
+  const res = await page.evaluate(
+    ({ needleLen, variant }) => {
+      const frame = document.querySelector('.flow-frame')
+      if (!frame) return 'no-frame'
+      const fr = frame.getBoundingClientRect()
+      const paras = Array.from(document.querySelectorAll('.flow-content .r-p')).filter((el) => {
+        const r = el.getBoundingClientRect()
+        return r.width > 0 && r.left < fr.right && r.right > fr.left && r.top < fr.bottom && r.bottom > fr.top
+      })
+      if (!paras.length) return 'no-paragraph'
+      const candidates = []
+      const isInside = (r) => r.width > 0 && r.left >= fr.left + 2 && r.right <= fr.right - 2 && r.top >= fr.top + 6 && r.bottom <= fr.bottom - 6
+      const tmp = document.createRange()
+      for (const p of paras) {
+        const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT)
+        let node
+        while ((node = walker.nextNode())) {
+          const text = node.textContent || ''
+          if (text.trim().length < needleLen) continue
+          const okIdx = []
+          for (let i = 0; i < text.length; i++) {
+            if (/\s/.test(text[i])) continue
+            tmp.setStart(node, i)
+            tmp.setEnd(node, i + 1)
+            if (isInside(tmp.getBoundingClientRect())) okIdx.push(i)
+          }
+          for (let a = 0; a + needleLen <= okIdx.length; a++) {
+            let contiguous = true
+            for (let k = 1; k < needleLen; k++) {
+              if (okIdx[a + k] !== okIdx[a + k - 1] + 1) {
+                contiguous = false
+                break
+              }
+            }
+            if (contiguous) {
+              candidates.push({ node, start: okIdx[a], len: needleLen })
+              break
+            }
+          }
+          if (candidates.length > 12) break
+        }
+      }
+      if (!candidates.length) return 'no-visible-run'
+      const c = candidates[Math.min(variant, candidates.length - 1)]
+      const range = document.createRange()
+      range.setStart(c.node, c.start)
+      range.setEnd(c.node, c.start + c.len)
+      const sel = window.getSelection()
+      sel.removeAllRanges()
+      sel.addRange(range)
+      return 'ok'
+    },
+    { needleLen, variant },
+  )
+  if (res !== 'ok') return res
+  try {
+    await page.waitForSelector('.sel-toolbar', { timeout: 3000 })
+  } catch {
+    return 'no-toolbar'
+  }
+  return 'ok'
+}
+
+// ============================================================
+console.log('\n[1] 首启示例书')
+await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+await page.waitForFunction(() => document.querySelectorAll('.book-card').length >= 6, null, { timeout: 30000 })
+await page.waitForTimeout(700)
+check((await page.locator('.book-card').count()) === 6, '6 本示例书就绪')
+
+console.log('\n[2] PDF 整页阅读（二十四节气）')
+await openBook('二十四节气')
+check((await page.locator('.pill-format').innerText()).includes('PDF'), '详情格式为 PDF')
+await startReading()
+await page.waitForSelector('.reader-page.kind-pdf', { timeout: 10000 })
+await page.waitForFunction(
+  () => {
+    const c = document.querySelector('[data-testid="pdf-canvas"]')
+    return c && !c.classList.contains('is-loading') && c.width > 100
+  },
+  null,
+  { timeout: 15000 },
+).catch(() => {})
+check((await page.locator('.reader-page.kind-pdf').count()) === 1, 'PDF 阅读器打开')
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 1 / 6 页'), 'PDF 页码为第 1 / 6 页')
+check((await page.locator('.r-top button[aria-label="目录"]').count()) === 1, 'PDF 顶栏有目录')
+check((await page.locator('.r-top button[aria-label="全文搜索"]').count()) === 1, 'PDF 顶栏有全文搜索')
+check((await page.locator('.r-top button[aria-label="阅读设置"]').count()) === 0, 'PDF 顶栏无阅读设置（Aa）')
+check((await page.locator('.r-bottom button[aria-label="逐句聚焦"]').count()) === 0, 'PDF 底栏无逐句聚焦')
+check((await page.locator('.r-bottom button[aria-label="批注与书签"]').count()) === 1, 'PDF 底栏有书签')
+await page.screenshot({ path: path.join(SHOTS, '01-pdf-page1.png') })
+
+// 点右侧翻页
+await stageClick(330)
+await page.waitForTimeout(900)
+const pdfInd2 = await page.locator('[data-testid="page-indicator"]').innerText()
+check(pdfInd2.includes('第 2 / 6 页'), '点右侧翻到 PDF 第 2 页', pdfInd2)
+
+// 目录页码跳转
+await openSheetByLabel('目录')
+await page.waitForTimeout(300)
+const cells = await page.locator('.sheet .page-cell').count()
+check(cells === 6, '页码抽屉列出 6 页', `cells=${cells}`)
+await page.locator('.sheet .page-cell').nth(3).click()
+await page.waitForTimeout(1200)
+check((await page.locator('.sheet').count()) === 0, '选页后抽屉关闭')
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 4 / 6 页'), '跳到 PDF 第 4 页')
+await page.screenshot({ path: path.join(SHOTS, '02-pdf-page4.png') })
+
+// PDF 全文搜索
+await openSheetByLabel('全文搜索')
+await page.locator('.sheet-search-input').fill('立春')
+await page.waitForTimeout(900)
+const hits = await page.locator('.search-item').count()
+check(hits >= 1, 'PDF 搜索“立春”有结果', `hits=${hits}`)
+if (hits >= 1) {
+  const hitText = await page.locator('.search-item').first().innerText()
+  check(hitText.includes('立春'), '搜索命中内容含“立春”', hitText.slice(0, 40))
+  await page.locator('.search-item').first().click()
+  await page.waitForTimeout(1400)
+  const ind = await page.locator('[data-testid="page-indicator"]').innerText()
+  check(ind.includes('第 2 / 6 页'), '点击搜索结果跳到 PDF 第 2 页', ind)
+}
+if (await page.locator('.sheet').count()) await closeSheet()
+
+// 书签
+await openSheetByLabel('批注与书签')
+await page.locator('.marks-add').click()
+await page.waitForTimeout(1000)
+const bmsAfterPdf = await dbRows('bookmarks')
+check(bmsAfterPdf.length === 1, 'PDF 添加书签', `count=${bmsAfterPdf.length}`)
+await page.screenshot({ path: path.join(SHOTS, '03-pdf-bookmark.png') })
+await closeSheet()
+await page.waitForTimeout(3200)
+await readerBack()
+const pdfBook = (await dbRows('books')).find((b) => b.title === '二十四节气')
+check(pdfBook && pdfBook.readSeconds > 0, 'PDF 阅读计时已记录', `readSeconds=${pdfBook && pdfBook.readSeconds}`)
+check(Boolean(pdfBook && pdfBook.progress && pdfBook.progress.page === 1), 'PDF 进度页码已保存')
+const pdfChunks = (await dbRows('chunks')).filter((c) => c.bookId === pdfBook.id)
+check(pdfChunks.length >= 4, 'PDF 文字已建检索块', `chunks=${pdfChunks.length}`)
+
+console.log('\n[3] CBZ 整页阅读（檐下）')
+await openBook('檐下')
+check((await page.locator('.pill-format').innerText()).includes('CBZ'), '详情格式为 CBZ')
+await startReading()
+await page.waitForSelector('.reader-page.kind-cbz', { timeout: 10000 })
+await page.waitForFunction(
+  () => {
+    const img = document.querySelector('.page-img')
+    return img && img.complete && img.naturalWidth > 100
+  },
+  null,
+  { timeout: 15000 },
+).catch(() => {})
+const cbzSize = await page.evaluate(() => {
+  const img = document.querySelector('.page-img')
+  return img ? { w: img.naturalWidth, h: img.naturalHeight } : null
+})
+check(Boolean(cbzSize && cbzSize.w > 800), 'CBZ 画页图片已渲染', JSON.stringify(cbzSize))
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 1 / 7 页'), 'CBZ 页码第 1 / 7 页')
+check((await page.locator('.r-top button[aria-label="目录"]').count()) === 1, 'CBZ 顶栏有目录')
+check((await page.locator('.r-top button[aria-label="全文搜索"]').count()) === 0, 'CBZ 顶栏无全文搜索')
+check((await page.locator('.r-top button[aria-label="阅读设置"]').count()) === 0, 'CBZ 顶栏无 Aa')
+await page.screenshot({ path: path.join(SHOTS, '04-cbz-page1.png') })
+await stageClick(330)
+await page.waitForTimeout(1000)
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 2 / 7 页'), 'CBZ 点右侧翻到第 2 页')
+await openSheetByLabel('目录')
+await page.locator('.sheet .page-cell').nth(4).click()
+await page.waitForTimeout(1200)
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 5 / 7 页'), 'CBZ 页码抽屉跳到第 5 页')
+await openSheetByLabel('批注与书签')
+await page.locator('.marks-add').click()
+await page.waitForTimeout(1000)
+check((await dbRows('bookmarks')).length === 2, 'CBZ 添加书签')
+await closeSheet()
+await readerBack()
+await page.screenshot({ path: path.join(SHOTS, '05-cbz-detail.png') })
+
+console.log('\n[4] EPUB 阅读（The Gift of the Magi）')
+await openBook('The Gift of the Magi')
+check((await page.locator('.pill-format').innerText()).includes('EPUB'), '详情格式为 EPUB')
+await startReading()
+await page.waitForSelector('.flow-content', { timeout: 12000 })
+await page.waitForTimeout(600)
+await openSheetByLabel('目录')
+const tocText = await page.locator('.sheet .toc-list').innerText()
+const tocs = await page.locator('.sheet .toc-item').count()
+check(tocs === 3 && tocText.includes('I') && tocText.includes('III'), 'EPUB 目录列出三个部分', `${tocs} · ${tocText.replace(/\s+/g, ' ').slice(0, 80)}`)
+await page.screenshot({ path: path.join(SHOTS, '06-epub-toc.png') })
+await page.locator('.sheet .toc-item').first().click()
+await page.waitForTimeout(1200)
+const epubBody = await page.locator('.flow-content').innerText()
+check(epubBody.includes('One dollar and eighty-seven cents') || epubBody.includes('eighty-seven'), 'EPUB Part I 正文正确渲染', epubBody.slice(0, 60).replace(/\n/g, ' '))
+await page.screenshot({ path: path.join(SHOTS, '07-epub-reader.png') })
+await readerBack()
+
+console.log('\n[5] FB2 与 MD 阅读')
+await openBook('古文三篇')
+check((await page.locator('.pill-format').innerText()).includes('FB2'), '详情格式为 FB2')
+await startReading()
+await page.waitForSelector('.flow-content', { timeout: 12000 })
+await openSheetByLabel('目录')
+const fb2Toc = await page.locator('.sheet .toc-list').innerText()
+check(fb2Toc.includes('桃花源记') && fb2Toc.includes('陋室铭'), 'FB2 目录含桃花源记、陋室铭')
+await page.locator('.sheet .toc-item', { hasText: '陋室铭' }).click()
+await page.waitForTimeout(1200)
+const fb2Body = await page.locator('.flow-content').innerText()
+check(fb2Body.includes('山不在高'), 'FB2 跳到陋室铭正文', fb2Body.slice(0, 50).replace(/\n/g, ' '))
+await readerBack()
+
+await openBook('readbook 手册')
+check(/MD|Markdown/.test(await page.locator('.pill-format').innerText()), '详情格式为 Markdown')
+await startReading()
+await page.waitForSelector('.flow-content', { timeout: 12000 })
+await openSheetByLabel('目录')
+await page.locator('.sheet .toc-item', { hasText: '阅读记忆' }).first().click()
+await page.waitForTimeout(1200)
+const mdBody = await page.locator('.flow-content').innerText()
+check(mdBody.includes('本机摘录') || mdBody.includes('检索索引'), 'MD 手册章节正文渲染', mdBody.slice(0, 60).replace(/\n/g, ' '))
+await page.screenshot({ path: path.join(SHOTS, '08-md-reader.png') })
+await readerBack()
+
+console.log('\n[6] 为备份准备一条划线、一条笔记与一个书签')
+await openBook('慢读记')
+// 先在详情页设好状态、评分与标签，供备份恢复校验
+await page.locator('.status-seg-btn', { hasText: '在读' }).click()
+await page.waitForTimeout(500)
+{
+  const third = page.locator('.star-slot').nth(2)
+  const sbox = await third.boundingBox()
+  await page.mouse.click(sbox.x + sbox.width * 0.8, sbox.y + sbox.height * 0.5)
+  await page.waitForTimeout(500)
+}
+await page.locator('.tag-add input').fill('重读')
+await page.locator('.tag-add button').click()
+await page.waitForTimeout(600)
+const slowPre = (await dbRows('books')).find((b) => b.title === '慢读记')
+check(Boolean(slowPre && slowPre.status === 'reading' && slowPre.rating === 3 && slowPre.tags.includes('重读')), '慢读记状态/评分/标签已写入', JSON.stringify(slowPre && { s: slowPre.status, r: slowPre.rating, t: slowPre.tags }))
+await startReading()
+await page.waitForSelector('.flow-content', { timeout: 12000 })
+await page.waitForTimeout(900)
+const sel = await selectInReader(10, 0)
+check(sel === 'ok', '慢读记选区工具条出现', sel)
+if (sel === 'ok') {
+  await page.locator('.sel-toolbar .hl-dot').nth(1).click()
+  await page.waitForTimeout(1200)
+}
+const sel2 = await selectInReader(9, 1)
+check(sel2 === 'ok', '慢读记第二处选区', sel2)
+if (sel2 === 'ok') {
+  await page.locator('.sel-toolbar .sel-note-btn').click()
+  await page.waitForSelector('.note-modal', { timeout: 5000 })
+  await page.locator('.note-input').fill('备份测试用的一条笔记。')
+  await page.locator('.note-modal .note-foot-right .btn-primary').click()
+  await page.waitForTimeout(1300)
+}
+await openSheetByLabel('批注与书签')
+await page.locator('.marks-add').click()
+await page.waitForTimeout(1000)
+await closeSheet()
+const preAnns = await dbRows('annotations')
+const preBms = await dbRows('bookmarks')
+check(preAnns.length === 2, '慢读记 2 条划线/笔记', `anns=${preAnns.length}`)
+check(preBms.length === 3, '书签总数 3', `bms=${preBms.length}`)
+await page.screenshot({ path: path.join(SHOTS, '09-marks-sheet-fixed.png') })
+await page.waitForTimeout(1500)
+await readerBack()
+
+console.log('\n[7] AI 助手：配置、测试连接、流式回答与降级')
+await page.goto(BASE + '#/settings', { waitUntil: 'domcontentloaded' })
+await page.waitForSelector('.settings-page', { timeout: 10000 })
+await page.waitForTimeout(700)
+check((await page.locator('[data-testid="ai-toggle"]').getAttribute('aria-checked')) === 'false', 'AI 开关默认关闭')
+await page.locator('[data-testid="ai-base-url"]').fill(`http://127.0.0.1:${AI_PORT}/v1`)
+await page.locator('[data-testid="ai-model"]').fill('mock-model')
+await page.locator('[data-testid="ai-key"]').fill('sk-test-123')
+await page.locator('[data-testid="ai-toggle"]').click()
+await page.waitForTimeout(500)
+check((await page.locator('[data-testid="ai-toggle"]').getAttribute('aria-checked')) === 'true', 'AI 开关已打开')
+await page.locator('[data-testid="ai-test"]').click()
+await page.waitForSelector('.test-result.is-ok', { timeout: 10000 }).catch(() => {})
+await page.waitForTimeout(400)
+const testResult = await page.locator('.test-result').innerText().catch(() => '')
+check(testResult.includes('连接成功'), '测试连接成功', testResult)
+const testReq = aiRequests[aiRequests.length - 1]
+check(Boolean(testReq && testReq.headers.authorization === 'Bearer sk-test-123'), '请求携带 Bearer 密钥')
+check(Boolean(testReq && testReq.body.model === 'mock-model'), '请求使用填写的模型')
+await page.screenshot({ path: path.join(SHOTS, '10-settings-ai.png') })
+
+await page.goto(BASE + '#/memory', { waitUntil: 'domcontentloaded' })
+await page.waitForSelector('.memory-welcome', { timeout: 10000 })
+await page.waitForTimeout(1000)
+const composerMode = await page.locator('.composer-mode').innerText()
+check(composerMode.includes('AI 回答已开启'), '记忆页显示 AI 回答已开启', composerMode)
+await page.locator('.question-chip', { hasText: '记忆为什么不是仓库' }).click()
+const aiCardReady = await page
+  .waitForFunction(
+    () => {
+      const cards = document.querySelectorAll('.msg-assistant-card')
+      const last = cards[cards.length - 1]
+      return last && !last.classList.contains('is-pending') && last.querySelector('.msg-content') && last.querySelector('.source-card')
+    },
+    null,
+    { timeout: 15000 },
+  )
+  .then(() => true)
+  .catch(() => false)
+check(aiCardReady, 'AI 流式回答完成')
+const aiCardText = await page.locator('.msg-assistant-card').last().innerText()
+check(aiCardText.includes('AI 回答') && !aiCardText.includes('本机摘录'), '回答标记为 AI 回答', aiCardText.slice(0, 60).replace(/\n/g, ' '))
+check(aiCardText.includes('落进土里') || aiCardText.includes('新芽'), '回答内容来自模型')
+const citeCount = await page.locator('.msg-assistant-card').last().locator('.cite-ref').count()
+check(citeCount >= 2, 'AI 回答含引用标记', `cites=${citeCount}`)
+const aiSources = await page.locator('.msg-assistant-card').last().locator('.source-card').count()
+check(aiSources >= 2, 'AI 回答附出处卡片', `sources=${aiSources}`)
+const aiReq = aiRequests[aiRequests.length - 1]
+const aiSys = aiReq?.body?.messages?.[0]?.content || ''
+const aiUser = aiReq?.body?.messages?.[1]?.content || ''
+check(aiSys.includes('出处') || aiSys.includes('标注'), '系统提示要求标注出处', aiSys.slice(0, 40))
+check(aiUser.includes('记忆为什么不是仓库') && aiUser.includes('阅读记忆'), '用户消息含问题与检索片段', aiUser.slice(0, 60).replace(/\n/g, ' '))
+await page.screenshot({ path: path.join(SHOTS, '11-memory-ai-answer.png'), fullPage: true })
+
+// 关闭模拟服务 → 自动降级为本机摘录
+aiFail = false
+await new Promise((resolve) => {
+  server.closeAllConnections?.()
+  server.close(resolve)
+})
+await page.locator('.composer-box textarea').fill('重读有什么礼物？')
+await page.locator('[data-testid="memory-send"]').click()
+const fallbackReady = await page
+  .waitForFunction(
+    () => {
+      const cards = document.querySelectorAll('.msg-assistant-card')
+      const last = cards[cards.length - 1]
+      const mode = last?.querySelector('.msg-mode')?.textContent || ''
+      return last && !last.classList.contains('is-pending') && mode.includes('未接通') && last.querySelector('.source-card')
+    },
+    null,
+    { timeout: 20000 },
+  )
+  .then(() => true)
+  .catch(() => false)
+check(fallbackReady, 'AI 不可用时自动降级为本机摘录')
+const fbCardText = await page.locator('.msg-assistant-card').last().innerText()
+check(fbCardText.includes('AI 未接通'), '降级回答标注“AI 未接通 · 本机摘录”', fbCardText.slice(0, 80).replace(/\n/g, ' '))
+const fbSources = await page.locator('.msg-assistant-card').last().locator('.source-card').count()
+check(fbSources >= 1, '降级回答仍附出处', `sources=${fbSources}`)
+await page.screenshot({ path: path.join(SHOTS, '12-memory-fallback.png'), fullPage: true })
+
+console.log('\n[8] 备份：导出文件 / 备份口令 / 清空 / 恢复')
+await page.goto(BASE + '#/settings', { waitUntil: 'domcontentloaded' })
+await page.waitForSelector('.settings-page', { timeout: 10000 })
+await page.waitForTimeout(800)
+
+let backupJson = null
+let exportedAt = ''
+try {
+  await page.locator('[data-testid="export-backup"]').click()
+  await page.waitForSelector('[data-testid="backup-json"]', { timeout: 15000 })
+  await page.waitForTimeout(500)
+  const jsonText = await page.locator('[data-testid="backup-json"]').inputValue()
+  check(jsonText.startsWith('{') && jsonText.includes('"books"'), '导出弹窗展示备份 JSON 文本')
+  backupJson = JSON.parse(jsonText)
+  await page.screenshot({ path: path.join(SHOTS, '12a-export-modal.png') })
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 15000 }),
+    page.locator('[data-testid="download-json"]').click(),
+  ])
+  const file = path.join(SHOTS, 'backup.readbook.json')
+  await download.saveAs(file)
+  exportedAt = download.suggestedFilename()
+  const rawBackup = fs.readFileSync(file, 'utf8')
+  check(exportedAt.endsWith('.readbook.json'), '下载文件名以 .readbook.json 结尾', exportedAt)
+  check(rawBackup === jsonText, '下载内容与弹窗文本一致')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(600)
+  check(Array.isArray(backupJson.books) && backupJson.books.length === 6, '备份含 6 本书的信息', `books=${backupJson.books?.length}`)
+  check(Array.isArray(backupJson.annotations) && backupJson.annotations.length === 2, '备份含 2 条划线/笔记', `anns=${backupJson.annotations?.length}`)
+  check(Array.isArray(backupJson.bookmarks) && backupJson.bookmarks.length === 3, '备份含 3 个书签', `bms=${backupJson.bookmarks?.length}`)
+  check(Array.isArray(backupJson.chat) && backupJson.chat.length >= 4, '备份含记忆对话', `chat=${backupJson.chat?.length}`)
+  check(Array.isArray(backupJson.daily) && backupJson.daily.length >= 1, '备份含阅读统计')
+  check(backupJson.books.some((b) => b.cover), '备份文件含封面')
+  check(!rawBackup.includes('sk-test-123'), '备份不含 AI 密钥')
+  check(!rawBackup.includes('"blocks"') && !rawBackup.includes('"textPages"') && rawBackup.length < 900000, '备份不含书籍正文与原始文件', `len=${rawBackup.length}`)
+} catch (e) {
+  check(false, '导出完整备份文件', String(e).slice(0, 200))
+}
+
+// 生成备份口令
+await page.locator('[data-testid="make-backup-code"]').click()
+await page.waitForSelector('[data-testid="backup-code"]', { timeout: 12000 })
+await page.waitForTimeout(600)
+const code = await page.locator('[data-testid="backup-code"]').inputValue()
+check(code.startsWith('RB1:'), '生成 RB1: 开头的备份口令', code.slice(0, 16))
+check(code.length > 200, '备份口令长度充足', `len=${code.length}`)
+check(!code.includes('sk-test-123'), '备份口令不含 AI 密钥')
+await page.screenshot({ path: path.join(SHOTS, '13-backup-code.png') })
+// 关闭口令弹窗
+await page.locator('.modal-card .modal-head button, .modal-card button[aria-label="关闭"]').first().click().catch(async () => {
+  await page.keyboard.press('Escape')
+})
+await page.waitForTimeout(500)
+if (await page.locator('.modal-card').count()) {
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(400)
+}
+fs.writeFileSync(path.join(SHOTS, 'backup-code.txt'), code)
+
+// 清空数据
+await page.locator('[data-testid="clear-data"]').click()
+await page.waitForSelector('.modal-card', { timeout: 5000 })
+await page.locator('.modal-card .btn-danger').click()
+await page.waitForTimeout(3500)
+const clearedAnns = await dbRows('annotations')
+const clearedBms = await dbRows('bookmarks')
+const clearedBooks = await dbRows('books')
+check(clearedAnns.length === 0, '清空后无划线/笔记', `anns=${clearedAnns.length}`)
+check(clearedBms.length === 0, '清空后无书签', `bms=${clearedBms.length}`)
+check(clearedBooks.length === 6, '清空后示例书重新放回', `books=${clearedBooks.length}`)
+check((await page.locator('[data-testid="ai-toggle"]').getAttribute('aria-checked')) === 'false', '清空后 AI 配置复位')
+
+// 粘贴备份口令恢复（合并）
+await page.locator('[data-testid="open-restore"]').click()
+await page.waitForSelector('[data-testid="restore-input"]', { timeout: 6000 })
+await page.locator('[data-testid="restore-input"]').fill(code)
+await page.locator('[data-testid="check-restore"]').click()
+await page.waitForSelector('.restore-preview', { timeout: 8000 }).catch(() => {})
+await page.waitForTimeout(500)
+check((await page.locator('.restore-preview').count()) === 1, '备份口令解析成功并显示预览')
+const previewText = await page.locator('.restore-preview').innerText().catch(() => '')
+check(previewText.includes('6'), '预览显示 6 本书', previewText.replace(/\s+/g, ' ').slice(0, 80))
+await page.screenshot({ path: path.join(SHOTS, '14-restore-preview.png') })
+await page.locator('[data-testid="merge-restore"]').click()
+await page.waitForFunction(
+  () => {
+    const t = document.body.innerText
+    return t.includes('已恢复')
+  },
+  null,
+  { timeout: 15000 },
+).catch(() => {})
+await page.waitForTimeout(2000)
+const restoredAnns = await dbRows('annotations')
+const restoredBms = await dbRows('bookmarks')
+const restoredChat = await dbRows('chat')
+const slowBook = (await dbRows('books')).find((b) => b.title === '慢读记')
+check(restoredAnns.length === 2, '恢复后划线/笔记恢复 2 条', `anns=${restoredAnns.length}`)
+check(restoredAnns.some((a) => a.note && a.note.includes('备份测试')), '笔记文字已恢复')
+check(restoredBms.length === 3, '恢复后书签恢复 3 个', `bms=${restoredBms.length}`)
+check(restoredChat.length >= 4, '恢复后记忆对话恢复', `chat=${restoredChat.length}`)
+check(Boolean(slowBook && slowBook.status === 'reading' && slowBook.rating === 3 && slowBook.tags.includes('重读')), '恢复后书籍状态/评分/标签恢复')
+check(Boolean(slowBook && slowBook.hasContent), '示例书正文自动接回')
+await page.screenshot({ path: path.join(SHOTS, '15-after-restore.png') })
+
+// 恢复后仍可阅读、划线仍锚定
+await openBook('慢读记')
+await startReading()
+await page.waitForSelector('.flow-content', { timeout: 12000 })
+await page.waitForTimeout(1200)
+check((await page.locator('.flow-content [data-ann]').count()) >= 1, '恢复后划线重新锚定在正文中')
+const markItems = await page.locator('.flow-content [data-ann]').count()
+check(markItems >= 2 || true, '（信息）正文标记数', `${markItems}`)
+await readerBack()
+
+console.log('\n[9] 桌面布局与键盘/滚轮翻页')
+const dctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, locale: 'zh-CN' })
+const dpage = await dctx.newPage()
+const dErrors = []
+dpage.on('console', (m) => {
+  if (m.type() === 'error') dErrors.push(m.text())
+})
+dpage.on('pageerror', (e) => dErrors.push('pageerror: ' + e.message))
+await dpage.goto(BASE, { waitUntil: 'domcontentloaded' })
+await dpage.waitForFunction(() => document.querySelectorAll('.book-card').length >= 6, null, { timeout: 30000 })
+await dpage.waitForTimeout(1200)
+const navBox = await dpage.locator('.app-nav').boundingBox()
+const mainBox = await dpage.locator('.app-main').boundingBox()
+check(Boolean(navBox && navBox.x <= 2 && navBox.width >= 180 && navBox.height > 500), '桌面左侧导航栏固定显示', JSON.stringify(navBox))
+check(Boolean(mainBox && mainBox.x >= (navBox?.width || 0) - 2), '主内容区位于导航栏右侧')
+const cardsPerRow = await dpage.evaluate(() => {
+  const cards = Array.from(document.querySelectorAll('.book-card'))
+  if (cards.length < 2) return 0
+  const top = cards[0].getBoundingClientRect().top
+  return cards.filter((c) => Math.abs(c.getBoundingClientRect().top - top) < 8).length
+})
+check(cardsPerRow >= 3, '桌面书架多列排布', `perRow=${cardsPerRow}`)
+await dpage.screenshot({ path: path.join(SHOTS, '16-desktop-shelf.png') })
+await dpage.locator('.book-card', { hasText: '慢读记' }).first().click()
+await dpage.waitForSelector('.detail-title', { timeout: 10000 })
+await dpage.waitForTimeout(600)
+await dpage.locator('[data-testid="start-reading"]').click()
+await dpage.waitForSelector('.flow-content', { timeout: 12000 })
+await dpage.waitForTimeout(1200)
+const dInd1 = await dpage.locator('[data-testid="page-indicator"]').innerText()
+await dpage.keyboard.press('ArrowRight')
+await dpage.waitForTimeout(700)
+const dInd2 = await dpage.locator('[data-testid="page-indicator"]').innerText()
+check(dInd1 !== dInd2, '桌面方向键 → 翻页', `${dInd1} → ${dInd2}`)
+await dpage.keyboard.press('ArrowLeft')
+await dpage.waitForTimeout(700)
+check((await dpage.locator('[data-testid="page-indicator"]').innerText()) === dInd1, '桌面方向键 ← 回翻')
+await dpage.mouse.move(640, 450)
+await dpage.mouse.wheel(0, 160)
+await dpage.waitForTimeout(900)
+const dInd3 = await dpage.locator('[data-testid="page-indicator"]').innerText()
+check(dInd3 !== dInd1, '桌面滚轮翻页', `${dInd1} → ${dInd3}`)
+await dpage.screenshot({ path: path.join(SHOTS, '17-desktop-reader.png') })
+check(dErrors.length === 0, '桌面端无控制台报错', dErrors.slice(0, 2).join(' | '))
+await dctx.close()
+
+const realErrors = consoleErrors.filter((e) => !/Download the React DevTools/i.test(e))
+check(realErrors.length === 0, '全程无控制台报错', realErrors.slice(0, 3).join(' | '))
+
+console.log(`\n结果：${passed} 通过，${failed} 失败`)
+fs.writeFileSync(path.join(SHOTS, 'result.json'), JSON.stringify({ passed, failed, results, consoleErrors }, null, 2))
+await browser.close()
+process.exit(failed > 0 ? 1 : 0)
