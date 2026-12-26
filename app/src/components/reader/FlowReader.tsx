@@ -26,6 +26,8 @@ export interface FlowReaderHandle {
   prevSentence(): void
   isSelecting(): boolean
   clearSelection(): void
+  /** 布局即将变化（例如开关侧栏）时，记住当前页开头，变化后停回原处 */
+  reanchor(): void
 }
 
 export interface FlowReaderProps {
@@ -667,8 +669,18 @@ export const FlowReader = forwardRef<FlowReaderHandle, FlowReaderProps>(function
       clearSelection() {
         clearSelection()
       },
+      reanchor() {
+        if (metricsRef.current.w === 0) return
+        const off = pageStartOffset(pageRef.current)
+        if (focusOn) {
+          const s = sentencesRef.current[focusIdxRef.current]
+          pendingRef.current = { offset: off, focusAt: s ? s.chapterStart : off }
+        } else {
+          pendingRef.current = { offset: off }
+        }
+      },
     }),
-    [chapters.length, clearSel, clearSelection, goPage],
+    [chapters.length, clearSel, clearSelection, goPage, focusOn, pageStartOffset],
   )
 
   const showTitle = chapter.title && !/^(正文|前言|无题|untitled)$/i.test(chapter.title.trim())

@@ -98,6 +98,13 @@ async function openSheetByLabel(label) {
   await page.waitForTimeout(300)
 }
 
+async function openReaderToc() {
+  await waitChrome()
+  await page.locator('.r-top button[aria-label="目录"]').click()
+  await page.waitForSelector('[data-testid="reader-panel"]', { timeout: 5000 })
+  await page.waitForTimeout(420)
+}
+
 async function closeSheet() {
   const close = page.locator('.sheet .sheet-head button.icon-btn').first()
   if (await close.count()) await close.click()
@@ -187,16 +194,22 @@ for (const t of ['慢读记', '檐下', '二十四节气', 'The Gift of the Magi
 await page.screenshot({ path: path.join(SHOTS, '01-shelf.png'), fullPage: false })
 
 // 搜索与筛选
+await page.locator('[data-testid="home-search"]').click()
+await page.waitForTimeout(400)
 await page.locator('[data-testid="shelf-search"]').fill('慢读')
 await page.waitForTimeout(500)
 check((await page.locator('.book-card').count()) === 1, '搜索“慢读”命中 1 本')
 await page.locator('.search-clear').click()
 await page.waitForTimeout(400)
 check((await page.locator('.book-card').count()) === 6, '清空搜索恢复 6 本')
+await page.locator('[data-testid="home-filter"]').click()
+await page.waitForTimeout(400)
 await page.locator('.shelf-filters .chip', { hasText: '想读' }).click()
 await page.waitForTimeout(400)
 check((await page.locator('.book-card').count()) === 6, '筛选“想读”显示 6 本')
 await page.locator('.shelf-filters .chip', { hasText: '全部' }).click()
+await page.waitForTimeout(300)
+await page.locator('[data-testid="home-filter"]').click()
 await page.waitForTimeout(300)
 
 console.log('\n[2] 导入 TXT')
@@ -302,11 +315,11 @@ await closeSheet()
 await page.waitForTimeout(700)
 
 // 目录跳转
-await openSheetByLabel('目录')
+await openReaderToc()
 await page.screenshot({ path: path.join(SHOTS, '06-reader-toc.png') })
-await page.locator('.toc-item', { hasText: '第三章' }).click()
+await page.locator('[data-testid="panel-toc-item"]', { hasText: '第三章' }).click()
 await page.waitForTimeout(1100)
-check((await page.locator('.sheet').count()) === 0, '选目录后抽屉关闭')
+check((await page.locator('[data-testid="reader-panel"]').count()) === 0, '选目录后侧栏关闭（手机）')
 const ch3 = await page.locator('.r-ch-title').innerText()
 check(ch3.includes('第三章'), '跳到第三章', ch3)
 const body3 = await page.locator('.flow-content').innerText()

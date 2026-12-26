@@ -16,18 +16,12 @@ import {
   saveProgress,
   updateAnnotation,
 } from '../lib/db'
-import type { Annotation, BookContent, Bookmark, BookProgress, HlColor } from '../types'
+import type { Annotation, BookContent, Bookmark, BookProgress, Citation, HlColor } from '../types'
 import { FlowReader, type FlowReaderHandle } from '../components/reader/FlowReader'
 import { PagedReader, type PagedReaderHandle } from '../components/reader/PagedReader'
 import { NoteEditor, type NoteDraft } from '../components/reader/NoteEditor'
-import {
-  AaSheet,
-  FlowSearchSheet,
-  MarksSheet,
-  PageGridSheet,
-  PdfSearchSheet,
-  TocSheet,
-} from '../components/reader/Sheets'
+import { AaSheet, FlowSearchSheet, MarksSheet, PdfSearchSheet } from '../components/reader/Sheets'
+import { ReaderPanel, type PanelTab } from '../components/reader/ReaderPanel'
 import type { ReaderJump, ReaderState } from '../components/reader/types'
 import { Icon } from '../components/Icons'
 import { toast } from '../lib/toast'
@@ -38,7 +32,7 @@ export interface ReaderPageProps {
   query: URLSearchParams
 }
 
-type SheetKind = null | 'toc' | 'search' | 'aa' | 'marks'
+type SheetKind = null | 'search' | 'aa' | 'marks'
 
 interface NoteTarget {
   draft: NoteDraft
@@ -160,7 +154,15 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
   const [noteTarget, setNoteTarget] = useState<NoteTarget | null>(null)
   const [jump, setJump] = useState<ReaderJump | null>(null)
   const jumpNonceRef = useRef(0)
-  const overlayOpen = sheet !== null || noteTarget !== null
+  const [panelTab, setPanelTab] = useState<PanelTab | null>(null)
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches)
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const onChange = () => setWide(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  const overlayOpen = sheet !== null || noteTarget !== null || (panelTab !== null && !wide)
 
   // ---- 进度保存 ----
   const saveTimerRef = useRef<number | null>(null)
@@ -265,8 +267,43 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     (target: { chapterId?: string; offset?: number; page?: number }) => {
       setJump({ ...target, nonce: ++jumpNonceRef.current })
       setSheet(null)
+      if (!wide) setPanelTab(null)
     },
-    [],
+    [wide],
+  )
+
+  // 侧栏（目录 / 伴读）：宽屏停靠时先记住当前页，再让正文区域变窄
+  const closePanel = useCallback(() => {
+    if (panelTab === null) return
+    if (wide && content?.kind === 'flow') flowRef.current?.reanchor()
+    setPanelTab(null)
+  }, [panelTab, wide, content])
+
+  const togglePanel = useCallback(
+    (tab: PanelTab) => {
+      if (panelTab === tab) {
+        closePanel()
+        return
+      }
+      if (wide && content?.kind === 'flow') flowRef.current?.reanchor()
+      setPanelTab(tab)
+    },
+    [panelTab, closePanel, wide, content],
+  )
+
+  const jumpCitation = useCallback(
+    (c: Citation) => {
+      if (!content) return
+      if (content.kind === 'pdf') {
+        const m = /^p(\d+)$/.exec(c.chapterId)
+        if (m) {
+          doJump({ page: Math.max(0, Number(m[1]) - 1) })
+          return
+        }
+      }
+      if (c.chapterId) doJump({ chapterId: c.chapterId, offset: Math.max(0, c.offset || 0) })
+    },
+    [content, doJump],
   )
 
   const turn = useCallback(
@@ -502,6 +539,11 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === 'Escape' && panelTab !== null) {
+        e.preventDefault()
+        closePanel()
+        return
+      }
       if (overlayOpenRef.current) return
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
@@ -521,7 +563,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [turn, chrome])
+  }, [turn, chrome, panelTab, closePanel])
 
   // ---- 顶部 / 底部按钮 ----
   const openSearch = () => {
@@ -628,12 +670,15 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     ? `${viewState?.chapterTitle || ''}${viewState ? ` · 第 ${viewState.page + 1} / ${viewState.pageCount} 页` : ''}`
     : `第 ${pageNow + 1} / ${totalPages} 页 · ${content.kind === 'pdf' ? 'PDF' : '画本'}`
   const percent = viewState ? Math.round(viewState.percent * 100) : 0
+  const panelDocked = panelTab !== null && wide
 
   return (
     <div
       className={`reader-page theme-${readerPrefs.theme} font-${readerPrefs.font} kind-${content.kind}${
         chrome ? '' : ' chrome-hidden'
-      }${book.lang === 'en' ? ' lang-en' : ''}`}
+      }${book.lang === 'en' ? ' lang-en' : ''}${panelDocked ? ' panel-docked' : ''}${
+        panelTab !== null ? ' panel-open' : ''
+      }`}
       data-testid="reader-page"
       data-kind={content.kind}
     >
@@ -694,12 +739,24 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
         <div className="r-actions">
           <button
             type="button"
-            className="r-icon-btn"
+            className={`r-icon-btn${panelTab === 'toc' ? ' is-on' : ''}`}
             aria-label="目录"
             title={isFlow ? '目录' : '页码'}
-            onClick={() => setSheet('toc')}
+            aria-expanded={panelTab === 'toc'}
+            onClick={() => togglePanel('toc')}
           >
             <Icon name="toc" size={21} />
+          </button>
+          <button
+            type="button"
+            className={`r-icon-btn${panelTab === 'ai' ? ' is-on' : ''}`}
+            aria-label="伴读"
+            title="伴读 · 和这本书聊聊"
+            aria-expanded={panelTab === 'ai'}
+            onClick={() => togglePanel('ai')}
+            data-testid="reader-ai-button"
+          >
+            <Icon name="memory" size={21} />
           </button>
           {canSearch ? (
             <button type="button" className="r-icon-btn" aria-label="全文搜索" title="全文搜索" onClick={openSearch}>
@@ -754,27 +811,25 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
         )}
       </footer>
 
-      {sheet === 'toc' ? (
-        isFlow ? (
-          <TocSheet
-            chapters={chapters}
-            currentChapterId={viewState?.chapterId}
-            onSelect={(i) => {
-              const ch = chapters[i]
-              if (ch) doJump({ chapterId: ch.id, offset: 0 })
-              else setSheet(null)
-            }}
-            onClose={() => setSheet(null)}
-          />
-        ) : (
-          <PageGridSheet
-            pageCount={totalPages}
-            current={pageNow}
-            title="页码"
-            onSelect={(i) => doJump({ page: i })}
-            onClose={() => setSheet(null)}
-          />
-        )
+      {panelTab ? (
+        <ReaderPanel
+          book={book}
+          kind={content.kind}
+          chapters={chapters}
+          totalPages={totalPages}
+          currentChapterId={viewState?.chapterId}
+          currentPage={pageNow}
+          tab={panelTab}
+          docked={panelDocked}
+          onTab={(t) => setPanelTab(t)}
+          onClose={closePanel}
+          onSelectChapter={(i) => {
+            const ch = chapters[i]
+            if (ch) doJump({ chapterId: ch.id, offset: 0 })
+          }}
+          onSelectPage={(p) => doJump({ page: p })}
+          onJumpCitation={jumpCitation}
+        />
       ) : null}
 
       {sheet === 'search' && isFlow ? (

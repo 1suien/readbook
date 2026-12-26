@@ -36,13 +36,13 @@ jobs:
           set -e
           APK=$(ls readbook-*.apk | head -1)
           echo "APK: $APK ($(wc -c < "$APK") bytes)"
-          NOTES=$(cat <<'NOTES'
-          readbook 0.0.1 — 本地优先电子阅读器：九种格式、阅读记忆、划线批注、备份迁移。
+          NOTES=$(cat <<NOTES
+          readbook ${TAG} — 本地优先电子阅读器：极简封面墙首页、阅读器目录与伴读侧栏、笔记汇总、九种格式、划线批注与备份迁移。
 
-          - APK：readbook-0.0.1-debug.apk（Android 调试签名；包名 com.readbook.reader；minSdk 22 / targetSdk 34）
+          - APK：${APK}（Android 调试签名；包名 com.readbook.reader；minSdk 22 / targetSdk 34）
           - 这是调试签名构建，不是发布版签名；未做真机启动验证，详见仓库 README「验证边界」
-          - 安装：把 APK 拷到手机点击安装，或 adb install -r readbook-0.0.1-debug.apk
-          - 完整源码、截图与文档：https://github.com/1suien/readbook
+          - 安装：把 APK 拷到手机点击安装，或 adb install -r ${APK}
+          - 本版本更新与截图见 README 与 docs/GALLERY.md；完整源码：https://github.com/1suien/readbook
           NOTES
           )
           if gh release view "$TAG" >/dev/null 2>&1; then

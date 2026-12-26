@@ -30,6 +30,9 @@ export type IconName =
   | 'send'
   | 'eye'
   | 'spark'
+  | 'filter'
+  | 'gear'
+  | 'more'
 
 const PATHS: Record<IconName, JSX.Element> = {
   shelf: (
@@ -185,6 +188,37 @@ const PATHS: Record<IconName, JSX.Element> = {
     <>
       <path d="M11 3.5l1.9 5.4 5.4 1.9-5.4 1.9L11 18.1l-1.9-5.4-5.4-1.9 5.4-1.9z" />
       <path d="M18.8 16l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z" />
+    </>
+  ),
+  filter: (
+    <>
+      <path d="M4 7h10" />
+      <path d="M18 7h2" />
+      <circle cx="16" cy="7" r="2" />
+      <path d="M4 17h2" />
+      <path d="M10 17h10" />
+      <circle cx="8" cy="17" r="2" />
+      <path d="M4 12h16" />
+    </>
+  ),
+  gear: (
+    <>
+      <circle cx="12" cy="12" r="3.1" />
+      <path d="M12 2.8v2.4" />
+      <path d="M12 18.8v2.4" />
+      <path d="M2.8 12h2.4" />
+      <path d="M18.8 12h2.4" />
+      <path d="M5.5 5.5l1.7 1.7" />
+      <path d="M16.8 16.8l1.7 1.7" />
+      <path d="M18.5 5.5l-1.7 1.7" />
+      <path d="M7.2 16.8l-1.7 1.7" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="5.2" cy="12" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="18.8" cy="12" r="1.15" fill="currentColor" stroke="none" />
     </>
   ),
 }

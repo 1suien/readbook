@@ -9,12 +9,13 @@ import { Icon, type IconName } from './components/Icons'
 import { LibraryPage } from './pages/LibraryPage'
 import { BookDetailPage } from './pages/BookDetailPage'
 import { ReaderPage } from './pages/ReaderPage'
+import { NotesPage } from './pages/NotesPage'
 import { MemoryPage } from './pages/MemoryPage'
 import { StatsPage } from './pages/StatsPage'
 import { SettingsPage } from './pages/SettingsPage'
 
 interface NavItem {
-  page: 'library' | 'memory' | 'stats' | 'settings'
+  page: 'library' | 'notes' | 'memory' | 'stats' | 'settings'
   to: string
   label: string
   icon: IconName
@@ -22,7 +23,8 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { page: 'library', to: '/shelf', label: '书架', icon: 'shelf' },
-  { page: 'memory', to: '/memory', label: '记忆', icon: 'memory' },
+  { page: 'notes', to: '/notes', label: '笔记', icon: 'note' },
+  { page: 'memory', to: '/memory', label: '伴读', icon: 'memory' },
   { page: 'stats', to: '/stats', label: '统计', icon: 'stats' },
   { page: 'settings', to: '/settings', label: '我的', icon: 'user' },
 ]
@@ -55,7 +57,7 @@ export default function App() {
     let handle: { remove: () => Promise<void> } | undefined
     let disposed = false
     void CapacitorApp.addListener('backButton', () => {
-      const overlay = document.querySelector('.modal-backdrop, .sheet-backdrop')
+      const overlay = document.querySelector('.modal-backdrop, .sheet-backdrop, .r-panel-backdrop')
       if (overlay) {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
         return
@@ -78,7 +80,7 @@ export default function App() {
         navigate('/shelf')
         return
       }
-      if (route.page === 'memory' || route.page === 'stats' || route.page === 'settings' || route.page === 'unknown') {
+      if (route.page === 'notes' || route.page === 'memory' || route.page === 'stats' || route.page === 'settings' || route.page === 'unknown') {
         navigate('/shelf')
         return
       }
@@ -112,6 +114,9 @@ export default function App() {
       break
     case 'book':
       page = route.id ? <BookDetailPage id={route.id} /> : <NotFound />
+      break
+    case 'notes':
+      page = <NotesPage />
       break
     case 'memory':
       page = <MemoryPage bookId={route.id} />

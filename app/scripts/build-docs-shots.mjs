@@ -344,13 +344,13 @@ await page.waitForSelector('.flow-pager', { timeout: 15000 })
 await page.waitForTimeout(900)
 await waitChrome()
 
-// 目录跳第三章
-await page.locator('.reader-page button[aria-label="目录"]').click()
-await page.waitForSelector('.sheet', { timeout: 5000 })
-await page.waitForTimeout(500)
+// 目录面板跳第三章（手机为抽屉，跳转后自动收起）
+await page.locator('.r-top button[aria-label="目录"]').click()
+await page.waitForSelector('[data-testid="reader-panel"]', { timeout: 5000 })
+await page.waitForTimeout(600)
 await shot('04-reader-toc', { wait: 500 })
-await page.locator('.sheet .toc-item', { hasText: '第三章' }).click()
-await page.waitForTimeout(900)
+await page.locator('[data-testid="panel-toc-item"]', { hasText: '第三章' }).click()
+await page.waitForTimeout(1000)
 await waitChrome()
 
 // 第一段 12 字：写笔记
@@ -423,6 +423,26 @@ await page.waitForTimeout(400)
 await page.locator('.sheet .sheet-head button.icon-btn').first().click()
 await page.waitForTimeout(500)
 
+// 阅读器内的伴读侧栏：就地围绕这本书提问（离线摘录即可回答）
+await waitChrome()
+await page.locator('[data-testid="reader-ai-button"]').click()
+await page.waitForSelector('[data-testid="reader-panel"]', { timeout: 5000 })
+await page.waitForTimeout(500)
+await page.locator('[data-testid="reader-panel"] .question-chip', { hasText: '有哪些句子值得重读' }).click()
+await page.waitForFunction(
+  () => {
+    const cards = document.querySelectorAll('[data-testid="reader-panel"] .msg-assistant-card')
+    const last = cards[cards.length - 1]
+    return last && !last.classList.contains('is-pending') && last.querySelector('.source-card')
+  },
+  null,
+  { timeout: 20000 },
+)
+await page.waitForTimeout(1100)
+await shot('04b-reader-companion', { wait: 500 })
+await page.locator('[data-testid="panel-close"]').click()
+await page.waitForTimeout(500)
+
 // 返回详情：此时已有阅读时长、划线、书签
 await readerBack()
 await page.waitForSelector('.detail-title', { timeout: 10000 })
@@ -431,16 +451,17 @@ await setClean(true)
 await shot('02-detail', { full: true, wait: 900 })
 await setClean(false)
 
-// 返回书架：此时“继续阅读”应指向《慢读记》
+// 笔记页：所有书里的划线/批注/书签汇总
+await page.goto(BASE + '#/notes', { waitUntil: 'domcontentloaded' })
+await page.waitForSelector('.note-card', { timeout: 10000 })
+await page.waitForTimeout(900)
+await setClean(true)
+await shot('01b-notes', { full: true, wait: 500 })
+await setClean(false)
+
+// 返回首页：纯封面墙
 await page.goto(BASE + '#/shelf', { waitUntil: 'domcontentloaded' })
-await page.waitForFunction(
-  () => {
-    const el = document.querySelector('[data-testid="continue-reading"]')
-    return el && el.textContent && el.textContent.includes('慢读记')
-  },
-  null,
-  { timeout: 8000 },
-)
+await page.waitForFunction(() => document.querySelectorAll('.book-card').length >= 6, null, { timeout: 10000 })
 await page.waitForTimeout(900)
 await shot('01-library', { wait: 600 })
 
@@ -449,9 +470,21 @@ await page.goto(BASE + '#/memory', { waitUntil: 'domcontentloaded' })
 await page.waitForSelector('.memory-scope-chips .chip', { timeout: 10000 })
 await page.waitForTimeout(700)
 await page.locator('.memory-scope-chips .chip', { hasText: '慢读记' }).click()
-await page.waitForTimeout(1200)
-await page.locator('.question-chip', { hasText: '这本书讲了什么' }).click()
-await page.waitForSelector('.msg-assistant-card:not(.is-pending)', { timeout: 20000 })
+await page.waitForFunction(() => location.hash.startsWith('#/memory/b-'), null, { timeout: 10000 })
+await page.waitForFunction(() => !!document.querySelector('.memory-page .composer-box textarea'), null, { timeout: 10000 })
+await page.waitForTimeout(800)
+// 这本书的伴读对话已从阅读器侧栏开始，这里接着问第二个问题（共享同一段对话）
+await page.locator('.memory-page .composer-box textarea').fill('这本书讲了什么？')
+await page.locator('.memory-page [data-testid="memory-send"]').click()
+await page.waitForFunction(
+  () => {
+    const cards = document.querySelectorAll('.memory-page .msg-assistant-card')
+    const last = cards[cards.length - 1]
+    return last && !last.classList.contains('is-pending') && last.querySelector('.source-card')
+  },
+  null,
+  { timeout: 20000 },
+)
 await page.waitForTimeout(1200)
 await setClean(true)
 await shot('08-memory-offline', { full: true, wait: 500 })
@@ -566,8 +599,28 @@ await dpage.waitForSelector('.detail-title', { timeout: 10000 })
 await dpage.locator('[data-testid="start-reading"]').click()
 await dpage.waitForSelector('.flow-pager', { timeout: 15000 })
 await dpage.waitForTimeout(1300)
+// 宽屏：目录侧栏停靠在右侧，正文并排收窄
+await dpage.locator('.r-top button[aria-label="目录"]').click()
+await dpage.waitForSelector('[data-testid="reader-panel"]', { timeout: 5000 })
+await dpage.waitForTimeout(1100)
 await dpage.screenshot({ path: path.join(OUT, '19-desktop-reader.png') })
 console.log('  · 19-desktop-reader.png')
+// 切到伴读：直接问这本书
+await dpage.locator('[data-testid="panel-tab-ai"]').click()
+await dpage.waitForTimeout(900)
+await dpage.locator('[data-testid="reader-panel"] .question-chip').first().click()
+await dpage.waitForFunction(
+  () => {
+    const cards = document.querySelectorAll('[data-testid="reader-panel"] .msg-assistant-card')
+    const last = cards[cards.length - 1]
+    return last && !last.classList.contains('is-pending') && last.querySelector('.source-card')
+  },
+  null,
+  { timeout: 20000 },
+)
+await dpage.waitForTimeout(1200)
+await dpage.screenshot({ path: path.join(OUT, '20-desktop-reader-ai.png') })
+console.log('  · 20-desktop-reader-ai.png')
 
 await dpage.goto(BASE + '#/memory', { waitUntil: 'domcontentloaded' })
 await dpage.waitForSelector('.question-chip', { timeout: 10000 })
@@ -577,8 +630,16 @@ await dpage.waitForSelector('.msg-assistant-card:not(.is-pending)', { timeout: 2
 await dpage.waitForTimeout(1200)
 await dpage.locator('.msg-assistant-card').last().scrollIntoViewIfNeeded()
 await dpage.waitForTimeout(600)
-await dpage.screenshot({ path: path.join(OUT, '20-desktop-memory.png') })
-console.log('  · 20-desktop-memory.png')
+await dpage.screenshot({ path: path.join(OUT, '21-desktop-memory.png') })
+console.log('  · 21-desktop-memory.png')
+
+// 桌面笔记页（复用有数据的手机上下文，仅切换视口宽度）
+await page.setViewportSize({ width: 1280, height: 900 })
+await page.goto(BASE + '#/notes', { waitUntil: 'domcontentloaded' })
+await page.waitForSelector('.note-card', { timeout: 10000 })
+await page.waitForTimeout(900)
+await page.screenshot({ path: path.join(OUT, '22-desktop-notes.png') })
+console.log('  · 22-desktop-notes.png')
 
 // ---------- 收尾 ----------
 // 方便 README 引用同一份应用图标

@@ -890,7 +890,7 @@ function AboutCard() {
           <h2 className="about-name">readbook</h2>
           <p className="about-tagline">读进去，记得住。</p>
         </div>
-        <span className="about-version">v0.0.1</span>
+        <span className="about-version">v0.2.0</span>
       </div>
       <p className="about-text">
         一个安静、本地优先的阅读器：九种格式、划线与批注、逐句聚焦，还有只属于你的阅读记忆。没有账号，没有广告，没有埋点；书和笔记默认只留在这台设备上。

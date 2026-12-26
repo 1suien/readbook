@@ -135,13 +135,12 @@ check(fb2.includes('陶渊明') && fb2.includes('刘禹锡') && fb2.includes('�
 check(fb2.includes('山不在高，有仙则名'), 'FB2 含《陋室铭》正文')
 
 console.log('\n[7] readbook 手册（Markdown，兼作产品承诺清单）')
-const manual = fs.readFileSync(path.join(samples, 'readbook-manual.md'), 'utf8')
+const manual = fs.readFileSync(path.join(root, 'scripts', 'sample-data', 'readbook-manual.md'), 'utf8')
 const manualPublic = fs.readFileSync(path.join(samples, 'readbook-manual.md'), 'utf8')
 check(manual === manualPublic, '手册源与公开副本一致')
 const sections = (manual.match(/^## /gm) || []).length
 check(sections === 8, '手册 8 个章节', `sections=${sections}`)
-for (const kw of ['九种常见电子书格式', 'PDF 为整页阅读', 'CBZ 为纯图片', '其余七种格式', '系统默认', '用 AI 组织回答', '备份口令', '建议先阅读']) {
-  if (kw === '建议先阅读') continue
+for (const kw of ['九种常见电子书格式', 'PDF 为整页阅读', 'CBZ 为纯图片', '其余七种格式', '系统默认', '用 AI 组织回答', '备份口令', '首页顶栏是「书架 / 笔记 / 伴读」', '目录、伴读、全文搜索', '首页的「笔记」标签']) {
   check(manual.includes(kw), `手册包含承诺：“${kw}”`)
 }
 check(!manual.includes('其余八种'), '手册已修正“其余八种”')
@@ -152,6 +151,25 @@ console.log('\n[8] 前后端文案一致性抽查')
 const src = (p) => fs.readFileSync(path.join(root, p), 'utf8')
 const readerPage = src('src/pages/ReaderPage.tsx')
 check(readerPage.includes('aria-label="目录"') && readerPage.includes('aria-label="全文搜索"') && readerPage.includes('aria-label="阅读设置"'), '阅读器提供目录/全文搜索/阅读设置按钮')
+check(readerPage.includes('aria-label="伴读"') && readerPage.includes('data-testid="reader-ai-button"'), '阅读器提供伴读侧栏按钮')
+check(readerPage.includes('ReaderPanel') && readerPage.includes('panelTab'), '阅读器接入侧栏面板')
+const readerPanel = src('src/components/reader/ReaderPanel.tsx')
+check(readerPanel.includes('data-testid="panel-tab-toc"') && readerPanel.includes('data-testid="panel-tab-ai"'), '阅读器侧栏含目录/伴读两个标签')
+check(readerPanel.includes('CompanionChat') && readerPanel.includes('compact'), '阅读器侧栏复用伴读对话组件')
+const companion = src('src/components/CompanionChat.tsx')
+check(companion.includes('MANUAL_QUESTIONS') && companion.includes('BOOK_QUESTIONS') && companion.includes('citationUrl'), '伴读组件提供示例问题与出处跳转')
+const homeTabs = src('src/components/HomeTabs.tsx')
+check(homeTabs.includes('书架') && homeTabs.includes('笔记') && homeTabs.includes('伴读'), '首页标签为书架/笔记/伴读')
+const libraryPage = src('src/pages/LibraryPage.tsx')
+check(homeTabs.includes('data-testid="home-tabs"') && libraryPage.includes('HomeTabs'), '首页顶栏挂载分区标签')
+for (const id of ['home-search', 'import-button', 'home-filter', 'home-stats', 'home-settings', 'home-more']) {
+  check(libraryPage.includes(`data-testid="${id}"`), `首页顶栏提供 ${id}`)
+}
+check(libraryPage.includes('cover-wall') && !libraryPage.includes('book-meta'), '首页书架为纯封面墙')
+const notesPage = src('src/pages/NotesPage.tsx')
+check(notesPage.includes('全部') && notesPage.includes('划线') && notesPage.includes('笔记') && notesPage.includes('书签'), '笔记页按划线/笔记/书签汇总')
+const appSrc = src('src/App.tsx')
+check(appSrc.includes("page: 'notes'") && appSrc.includes("label: '笔记'") && appSrc.includes("label: '伴读'"), '导航与路由包含笔记/伴读')
 const settings = src('src/pages/SettingsPage.tsx')
 check(settings.includes('用 AI 组织回答'), '设置页 AI 开关文案与手册一致')
 check(settings.includes('data-testid="export-backup"') && settings.includes('data-testid="make-backup-code"') && settings.includes('data-testid="clear-data"'), '设置页提供导出/口令/清空入口')
@@ -165,7 +183,7 @@ check(pdf.includes('normalizePdfText'), 'PDF 抽字做部首/空格归一')
 const text = src('src/lib/text.ts')
 check(text.includes('normalizePdfText') && text.includes('⻚页'), 'PDF 文字归一是按 Unicode 部首表实现')
 const css = src('src/styles.css')
-for (const cls of ['.app-shell', '.book-grid', '.reader-page', '.flow-content', '.sel-toolbar', '.paged-reader', '.sheet-backdrop', '.modal-card', '.toc-list', '.mark-list']) {
+for (const cls of ['.app-shell', '.book-grid', '.reader-page', '.flow-content', '.sel-toolbar', '.paged-reader', '.sheet-backdrop', '.modal-card', '.toc-list', '.mark-list', '.home-bar', '.home-tabs', '.cover-wall', '.r-panel', '.companion-compact', '.notes-page']) {
   check(css.includes(cls), `样式覆盖 ${cls}`)
 }
 const app = src('src/App.tsx')

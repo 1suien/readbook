@@ -1,17 +1,18 @@
-// 书架：继续阅读、搜索与筛选、封面墙、导入
-import { useMemo, useState } from 'react'
+// 书架首页：文字标签（书架/笔记/伴读）+ 图标工具栏 + 纯封面墙
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { navigate, useDbData } from '../hooks'
 import { getAllAnnotations, getAllBookmarks, getBooks, getDaily } from '../lib/db'
 import { computeStats } from '../lib/stats'
 import { ensureSeeded, useSeeding } from '../lib/seeds'
 import { importFileList, pickFiles, type ImportFailure } from '../lib/pick'
 import { toast } from '../lib/toast'
-import { formatDate, formatDuration, greeting } from '../lib/util'
-import { STATUS_LABEL, STATUS_OPTIONS, percentOf, progressSummary } from '../lib/labels'
+import { formatDate, formatDuration } from '../lib/util'
+import { STATUS_LABEL, STATUS_OPTIONS, percentOf } from '../lib/labels'
 import type { BookRow, ReadingStatus } from '../types'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icons'
 import { Modal } from '../components/Modal'
+import { HomeTabs } from '../components/HomeTabs'
 
 type Filter = 'all' | ReadingStatus
 type SortKey = 'recent' | 'added' | 'title' | 'time'
@@ -52,8 +53,12 @@ export function LibraryPage() {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [sort, setSort] = useState<SortKey>('recent')
+  const [showSearch, setShowSearch] = useState(false)
+  const [showFilters, setShowFilters] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number; name: string } | null>(null)
   const [failures, setFailures] = useState<ImportFailure[] | null>(null)
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
 
   const books = data?.books || []
   const stats = useMemo(
@@ -80,22 +85,20 @@ export function LibraryPage() {
     return c
   }, [books])
 
-  const continueBook = useMemo(() => {
-    const readables = books.filter((b) => b.hasContent)
-    if (readables.length === 0) return null
-    const sorted = [...readables].sort((a, b) => {
-      const ap = a.lastOpenedAt || 0
-      const bp = b.lastOpenedAt || 0
-      if (ap !== bp) return bp - ap
-      return b.addedAt - a.addedAt
-    })
-    return sorted[0]
-  }, [books])
-
   const pendingCount = books.filter((b) => !b.hasContent).length
+  const filterActive = filter !== 'all' || sort !== 'recent'
+
+  useEffect(() => {
+    if (showSearch) {
+      const t = window.setTimeout(() => searchInputRef.current?.focus(), 60)
+      return () => window.clearTimeout(t)
+    }
+    return undefined
+  }, [showSearch])
 
   async function handleImport() {
     if (progress) return
+    setMoreOpen(false)
     const files = await pickFiles({ multiple: true })
     if (files.length === 0) return
     setProgress({ done: 0, total: files.length, name: files[0].name })
@@ -118,6 +121,7 @@ export function LibraryPage() {
   }
 
   async function handleSeed() {
+    setMoreOpen(false)
     const res = await ensureSeeded(true)
     if (res.imported > 0) toast(`已放回 ${res.imported} 本示例书`, 'ok')
     else if (res.failed.length > 0) toast('示例书加载失败，请稍后再试', 'error')
@@ -133,144 +137,197 @@ export function LibraryPage() {
 
   if (loading && !data) {
     return (
-      <div className="page shelf-page">
+      <div className="page shelf-page home-page">
         <ShelfSkeleton seeding />
       </div>
     )
   }
   if (books.length === 0 && seeding) {
     return (
-      <div className="page shelf-page">
+      <div className="page shelf-page home-page">
         <ShelfSkeleton seeding />
       </div>
     )
   }
 
   return (
-    <div className="page shelf-page">
-      <header className="shelf-head">
-        <div className="shelf-top">
-          <div className="shelf-brand">
-            <span className="seal seal-sm" aria-hidden="true">
-              读
-            </span>
-            <span className="shelf-brand-sub">读进去，记得住。</span>
-          </div>
-          <button
-            type="button"
-            className="import-btn"
-            onClick={handleImport}
-            aria-label="导入书籍"
-            title="导入书籍"
-            data-testid="import-button"
-            disabled={Boolean(progress)}
-          >
-            <Icon name="plus" size={22} />
-            <span className="import-btn-text">导入</span>
-          </button>
-        </div>
-        <h1 className="shelf-hello">
-          {greeting()}
-          <span className="hello-dot">。</span>
-        </h1>
-        <p className="shelf-sub">
-          <span>{formatDate(Date.now())}</span>
-          <span className="sub-dot">·</span>
-          <span>{todayLine}</span>
-        </p>
-        <div className="search-box">
-          <Icon name="search" size={19} className="search-ico" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索书名、作者或标签"
-            aria-label="搜索书架"
-            data-testid="shelf-search"
-          />
-          {query ? (
-            <button type="button" className="search-clear" onClick={() => setQuery('')} aria-label="清除搜索">
-              <Icon name="close" size={16} />
+    <div className={`page shelf-page home-page${showSearch || showFilters ? ' drawers-open' : ''}`}>
+      <header className="home-head">
+        <div className="home-bar">
+          <HomeTabs active="shelf" />
+          <div className="home-actions" role="toolbar" aria-label="书架工具">
+            <button
+              type="button"
+              className={`home-act${showSearch ? ' is-on' : ''}`}
+              aria-label="搜索书架"
+              aria-expanded={showSearch}
+              title="搜索"
+              data-testid="home-search"
+              onClick={() => {
+                setShowFilters(false)
+                setShowSearch((v) => {
+                  if (v) setQuery('')
+                  return !v
+                })
+              }}
+            >
+              <Icon name="search" size={20} />
             </button>
-          ) : null}
-        </div>
-        <div className="shelf-filters">
-          <div className="chips" role="tablist" aria-label="按阅读状态筛选">
-            {(['all', ...STATUS_OPTIONS] as Filter[]).map((f) => (
+            <button
+              type="button"
+              className="home-act home-act-import"
+              aria-label="导入书籍"
+              title="导入书籍"
+              data-testid="import-button"
+              onClick={handleImport}
+              disabled={Boolean(progress)}
+            >
+              <Icon name="plus" size={22} />
+            </button>
+            <button
+              type="button"
+              className={`home-act${showFilters || filterActive ? ' is-on' : ''}`}
+              aria-label="筛选与排序"
+              aria-expanded={showFilters}
+              title="筛选与排序"
+              data-testid="home-filter"
+              onClick={() => {
+                setShowSearch(false)
+                setShowFilters((v) => !v)
+              }}
+            >
+              <Icon name="filter" size={19} />
+              {filterActive && !showFilters ? <span className="home-act-dot" aria-hidden="true" /> : null}
+            </button>
+            <button
+              type="button"
+              className="home-act"
+              aria-label="阅读统计"
+              title="阅读统计"
+              data-testid="home-stats"
+              onClick={() => navigate('/stats')}
+            >
+              <Icon name="stats" size={20} />
+            </button>
+            <button
+              type="button"
+              className="home-act"
+              aria-label="设置"
+              title="设置"
+              data-testid="home-settings"
+              onClick={() => navigate('/settings')}
+            >
+              <Icon name="gear" size={20} />
+            </button>
+            <div className="home-more-wrap">
               <button
-                key={f}
                 type="button"
-                role="tab"
-                aria-selected={filter === f}
-                className={`chip${filter === f ? ' chip-active' : ''}`}
-                onClick={() => setFilter(f)}
+                className={`home-act${moreOpen ? ' is-on' : ''}`}
+                aria-label="更多"
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                title="更多"
+                data-testid="home-more"
+                onClick={() => setMoreOpen((v) => !v)}
               >
-                {f === 'all' ? '全部' : STATUS_LABEL[f]}
-                <span className="chip-count">{counts[f]}</span>
+                <Icon name="more" size={20} />
               </button>
-            ))}
+              {moreOpen ? (
+                <>
+                  <div className="home-more-backdrop" onClick={() => setMoreOpen(false)} aria-hidden="true" />
+                  <div className="home-more" role="menu" aria-label="更多操作">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="home-more-item"
+                      onClick={() => {
+                        setMoreOpen(false)
+                        navigate('/settings')
+                      }}
+                    >
+                      <Icon name="download" size={16} />
+                      备份与恢复
+                    </button>
+                    <button type="button" role="menuitem" className="home-more-item" onClick={() => void handleSeed()}>
+                      <Icon name="refresh" size={16} />
+                      放回示例书
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="home-more-item"
+                      onClick={() => {
+                        setMoreOpen(false)
+                        navigate('/settings')
+                      }}
+                    >
+                      <Icon name="info" size={16} />
+                      关于 readbook
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </div>
           </div>
-          <label className="sort-select">
-            <span className="sr-only">排序方式</span>
-            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="排序方式">
-              {SORTS.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-            <Icon name="chevronRight" size={14} className="sort-chev" />
-          </label>
         </div>
+
+        {showSearch ? (
+          <div className="home-drawer home-search-row">
+            <div className="search-box">
+              <Icon name="search" size={19} className="search-ico" />
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="搜索书名、作者或标签"
+                aria-label="搜索书架"
+                data-testid="shelf-search"
+              />
+              {query ? (
+                <button type="button" className="search-clear" onClick={() => setQuery('')} aria-label="清除搜索">
+                  <Icon name="close" size={16} />
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {showFilters ? (
+          <div className="home-drawer home-filter-row">
+            <div className="shelf-filters">
+              <div className="chips" role="tablist" aria-label="按阅读状态筛选">
+                {(['all', ...STATUS_OPTIONS] as Filter[]).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === f}
+                    className={`chip${filter === f ? ' chip-active' : ''}`}
+                    onClick={() => setFilter(f)}
+                  >
+                    {f === 'all' ? '全部' : STATUS_LABEL[f]}
+                    <span className="chip-count">{counts[f]}</span>
+                  </button>
+                ))}
+              </div>
+              <label className="sort-select">
+                <span className="sr-only">排序方式</span>
+                <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="排序方式">
+                  {SORTS.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+                <Icon name="chevronRight" size={14} className="sort-chev" />
+              </label>
+            </div>
+          </div>
+        ) : null}
       </header>
 
-      {continueBook && !query && filter === 'all' ? (
-        <section className="continue-wrap" aria-label="继续阅读">
-          <button
-            type="button"
-            className="continue-card"
-            onClick={() => navigate(`/read/${continueBook.id}`)}
-            data-testid="continue-reading"
-          >
-            <div className="continue-text">
-              <span className="continue-eyebrow">
-                <Icon name="bookOpen" size={15} />
-                {continueBook.progress && continueBook.progress.percent > 0 ? '继续阅读' : '从这本开始'}
-              </span>
-              <span className="continue-title">{continueBook.title}</span>
-              <span className="continue-desc">
-                {continueBook.progress?.chapterTitle
-                  ? `${continueBook.progress.chapterTitle} · 已读 ${percentOf(continueBook)}%`
-                  : `${continueBook.author || '佚名'} · ${progressSummary(continueBook)}`}
-              </span>
-              <span className="continue-cta">
-                翻开书页
-                <Icon name="arrowRight" size={17} />
-              </span>
-            </div>
-            <div className="continue-cover" aria-hidden="true">
-              <Cover title={continueBook.title} author={continueBook.author} cover={continueBook.cover} dense />
-            </div>
-            <span className="continue-glow" aria-hidden="true" />
-            <span className="continue-progress" aria-hidden="true">
-              <span style={{ width: `${Math.max(0, percentOf(continueBook))}%` }} />
-            </span>
-          </button>
-        </section>
-      ) : null}
-
-      <section className="shelf-section" aria-label="我的书架">
-        <div className="section-head">
-          <h2 className="section-title">
-            我的书架
-            <span className="section-count">{filtered.length}</span>
-          </h2>
-          {pendingCount > 0 ? (
-            <span className="section-hint">
-              {pendingCount} 本等待重新导入
-            </span>
-          ) : null}
-        </div>
+      <section className="shelf-section cover-wall" aria-label="我的书架">
         {filtered.length === 0 ? (
           <div className="empty-card">
             <div className="empty-seal" aria-hidden="true">
@@ -315,6 +372,18 @@ export function LibraryPage() {
           </div>
         )}
       </section>
+
+      <p className="shelf-foot">
+        <span>{formatDate(Date.now())}</span>
+        <span className="sub-dot">·</span>
+        <span>{todayLine}</span>
+        {pendingCount > 0 ? (
+          <>
+            <span className="sub-dot">·</span>
+            <span>{pendingCount} 本等待重新导入</span>
+          </>
+        ) : null}
+      </p>
 
       {progress ? (
         <div className="import-overlay" role="status" aria-live="assertive">
@@ -362,59 +431,50 @@ function BookCard({ book }: { book: BookRow }) {
   const pending = !book.hasContent
   const pct = percentOf(book)
   const reading = book.hasContent && pct > 0 && pct < 100
+  const tags = book.tags || []
   return (
     <button
       type="button"
       className={`book-card${pending ? ' book-pending' : ''}`}
       onClick={() => navigate(`/book/${book.id}`)}
       aria-label={`${book.title}${book.author ? `，${book.author}` : ''}`}
+      title={`${book.title}${book.author ? ` · ${book.author}` : ''}`}
       data-testid="book-card"
     >
       <div className="book-cover-wrap">
         <Cover title={book.title} author={book.author} cover={book.cover} />
-        {book.source === 'sample' && !pending ? <span className="book-flag">示例</span> : null}
         {pending ? <span className="book-flag book-flag-warn">待导入</span> : null}
-        {book.status === 'finished' && book.hasContent ? (
-          <span className="book-done">
-            <Icon name="check" size={12} strokeWidth={2.2} />
-            读完
-          </span>
-        ) : null}
         {reading ? (
           <span className="book-progress" aria-hidden="true">
-            <span style={{ width: `${pct}%` }} />
+            <span style={{ width: `${Math.max(2, Math.min(100, pct))}%` }} />
           </span>
         ) : null}
       </div>
-      <div className="book-meta">
-        <span className="book-title">{book.title}</span>
-        <span className="book-author">{book.author || '佚名'}</span>
-        <span className={`book-sub${pending ? ' book-sub-warn' : ''}`}>
-          {pending ? '等待重新导入' : book.status === 'finished' ? '已读完' : pct > 0 ? `已读 ${pct}%` : book.status === 'reading' ? '在读' : '想读'}
-        </span>
-      </div>
+      <span className="sr-only">
+        <span>{book.title}</span>
+        <span>{book.author || '佚名'}</span>
+        <span>{STATUS_LABEL[book.status]}</span>
+        {tags.map((t) => (
+          <span key={t}>{t}</span>
+        ))}
+        {reading ? <span>已读 {pct}%</span> : null}
+      </span>
     </button>
   )
 }
 
 function ShelfSkeleton({ seeding }: { seeding?: boolean }) {
   return (
-    <div className="shelf-skeleton">
+    <div className="shelf-skeleton" aria-label={seeding ? '正在准备示例书' : '正在加载书架'} role="status">
       <div className="shelf-skeleton-head">
-        <span className="seal seal-sm" aria-hidden="true">
-          读
-        </span>
-        <span className="shelf-brand-sub">{seeding ? '正在把示例书摆上书架…' : '正在翻开书页…'}</span>
+        <span className="sk-line sk-title" />
+        <span className="sk-line sk-sub" />
       </div>
-      <div className="sk-line sk-title" />
-      <div className="sk-line sk-sub" />
       <div className="sk-search" />
       <div className="book-grid">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="sk-book">
+          <div className="sk-book" key={i}>
             <div className="sk-cover" />
-            <div className="sk-line sk-bt" />
-            <div className="sk-line sk-ba" />
           </div>
         ))}
       </div>
