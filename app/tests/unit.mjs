@@ -187,6 +187,8 @@ check(src('src/pages/NotesPage.tsx').includes('PageTopBar') && src('src/pages/Me
 check(!src('src/App.tsx').includes('home-shell'), '外壳不再区分首页/其它页（宽屏统一无左侧栏）')
 check(styles.includes('padding-top: 145%') && !styles.includes('aspect-ratio') && !styles.includes('container-type') && !styles.includes('cqw'), '封面用 padding 占位，不依赖 aspect-ratio / 容器查询（兼容旧 WebView）')
 check(!/inset:\s*0/.test(styles), '样式不使用 inset 简写（兼容旧 WebView）')
+check(styles.includes('0.3.2') && styles.includes('justify-self: stretch') && /\.book-cover-wrap \{\s*width: 100%;/.test(styles), '封面墙卡片显式撑满列宽（旧 WebView 网格项不拉伸时的兜底）')
+check(libraryPage.includes('buildLayoutDiagnostics') && libraryPage.includes('data-testid="home-diag"') && libraryPage.includes('diag-text'), '首页「更多」提供布局诊断信息')
 check(styles.includes('min-height: 100vh') && styles.includes('min-height: 100dvh'), 'dvh 提供 vh 回退')
 check(/\.app-nav \{\s*display: none;/.test(styles) && styles.includes('.page-top'), '宽屏隐藏左侧栏，提供顶栏样式')
 check(src('src/lib/pdf.ts').includes('onProgress') && libraryPage.includes('import-page-progress') && libraryPage.includes('正在整理正文'), 'PDF 导入显示逐页整理进度')

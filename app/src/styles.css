@@ -5861,3 +5861,21 @@ button.overview-cell:hover {
     margin-right: auto;
   }
 }
+
+/* ============================================================
+   0.3.2：封面卡片的兜底尺寸
+   旧 WebView 里 <button> 作为网格项可能不拉伸（宽度塌成 0），
+   封面按百分比算出的高度也跟着变成 0，整面封面墙看着像空白。
+   这里给卡片与封面容器显式 width: 100% + stretch，保证比例有基准宽度。
+   ============================================================ */
+.book-grid {
+  justify-items: stretch;
+}
+.book-card,
+.sk-book {
+  width: 100%;
+  justify-self: stretch;
+}
+.book-cover-wrap {
+  width: 100%;
+}

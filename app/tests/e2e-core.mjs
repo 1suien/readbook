@@ -193,6 +193,31 @@ for (const t of ['慢读记', '檐下', '二十四节气', 'The Gift of the Magi
 }
 await page.screenshot({ path: path.join(SHOTS, '01-shelf.png'), fullPage: false })
 
+// 回归：旧 WebView 里 <button> 作为网格项可能不拉伸；卡片必须自己撑满列宽，封面不能塌成 0
+await page.addStyleTag({ content: '.cover-wall .book-card{justify-self:start !important}' })
+await page.waitForTimeout(300)
+const legacyCard = await page.evaluate(() => {
+  const card = document.querySelector('.book-card')?.getBoundingClientRect()
+  const cover = document.querySelector('.book-card .cover')?.getBoundingClientRect()
+  if (!card || !cover) return null
+  return { cw: Math.round(card.width), ch: Math.round(card.height), vw: Math.round(cover.width), vh: Math.round(cover.height) }
+})
+check(
+  Boolean(legacyCard && legacyCard.cw >= 80 && legacyCard.ch >= 110 && legacyCard.vw >= 80 && legacyCard.vh >= 110),
+  '网格项不拉伸时封面卡片仍有正常宽高（旧 WebView 兜底）',
+  JSON.stringify(legacyCard),
+)
+await page.reload({ waitUntil: 'domcontentloaded' })
+await page.waitForFunction(() => document.querySelectorAll('.book-card').length >= 6, null, { timeout: 20000 })
+await page.waitForTimeout(600)
+
+// 首页「更多」里有布局诊断入口
+await page.locator('[data-testid="home-more"]').click()
+await page.waitForTimeout(300)
+check((await page.locator('[data-testid="home-diag"]').count()) === 1, '首页「更多」菜单包含布局诊断')
+await page.locator('[data-testid="home-more"]').click()
+await page.waitForTimeout(250)
+
 // 搜索；首页不再提供筛选/排序图标与抽屉
 check((await page.locator('[data-testid="home-filter"]').count()) === 0, '首页顶栏没有筛选/排序入口')
 await page.locator('[data-testid="home-search"]').click()

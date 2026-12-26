@@ -39,6 +39,7 @@ export function LibraryPage() {
   const [moreOpen, setMoreOpen] = useState(false)
   const [progress, setProgress] = useState<ImportProgressState | null>(null)
   const [failures, setFailures] = useState<ImportFailure[] | null>(null)
+  const [diag, setDiag] = useState<string | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
 
   const books = data?.books || []
@@ -231,6 +232,19 @@ export function LibraryPage() {
                       type="button"
                       role="menuitem"
                       className="home-more-item"
+                      data-testid="home-diag"
+                      onClick={() => {
+                        setMoreOpen(false)
+                        setDiag(buildLayoutDiagnostics())
+                      }}
+                    >
+                      <Icon name="info" size={16} />
+                      布局诊断
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="home-more-item"
                       onClick={() => {
                         setMoreOpen(false)
                         navigate('/settings')
@@ -346,6 +360,34 @@ export function LibraryPage() {
         </div>
       ) : null}
 
+      {diag !== null ? (
+        <Modal
+          title="布局诊断"
+          subtitle="如果首页仍然看不到书，把下面这段信息复制发给开发者"
+          onClose={() => setDiag(null)}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setDiag(null)}>
+                关闭
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="diag-copy"
+                onClick={async () => {
+                  const ok = await copyText(diag)
+                  toast(ok ? '诊断信息已复制' : '复制失败，请长按文本手动复制', ok ? 'ok' : 'error')
+                }}
+              >
+                复制诊断信息
+              </button>
+            </>
+          }
+        >
+          <textarea className="code-area diag-text" readOnly value={diag} data-testid="diag-text" rows={12} aria-label="布局诊断信息" />
+        </Modal>
+      ) : null}
+
       {failures ? (
         <Modal
           title={`有 ${failures.length} 个文件没能导入`}
@@ -373,6 +415,66 @@ export function LibraryPage() {
       ) : null}
     </div>
   )
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    /* 继续走兜底 */
+  }
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.style.position = 'fixed'
+    ta.style.left = '-9999px'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch {
+    return false
+  }
+}
+
+/** 首页布局诊断：出问题时让用户复制这段信息，方便远程判断内核支持与卡片尺寸 */
+function buildLayoutDiagnostics(): string {
+  const rect = (sel: string) => {
+    const el = document.querySelector(sel) as HTMLElement | null
+    if (!el) return 'null'
+    const r = el.getBoundingClientRect()
+    return `${Math.round(r.width)}x${Math.round(r.height)}@(${Math.round(r.x)},${Math.round(r.y)})`
+  }
+  const cs = (sel: string, prop: string) => {
+    const el = document.querySelector(sel) as HTMLElement | null
+    if (!el) return '-'
+    return getComputedStyle(el).getPropertyValue(prop) || '-'
+  }
+  const supports = (p: string, v: string) => {
+    try {
+      return String(CSS.supports(p, v))
+    } catch {
+      return 'n/a'
+    }
+  }
+  return [
+    'readbook 布局诊断',
+    `时间: ${new Date().toISOString()}`,
+    `viewport: ${window.innerWidth}x${window.innerHeight} dpr=${window.devicePixelRatio}`,
+    `UA: ${navigator.userAgent}`,
+    `CSS: grid=${supports('display', 'grid')} gap=${supports('gap', '1px')} aspect-ratio=${supports('aspect-ratio', '1/1')} inset=${supports('inset', '0')} dvh=${supports('height', '100dvh')} clamp=${supports('width', 'clamp(1px,2px,3px)')}`,
+    `books=${document.querySelectorAll('.book-card').length} pending=${document.querySelectorAll('.book-pending').length}`,
+    `rect page=${rect('.page')} head=${rect('.home-head')} wall=${rect('.cover-wall')} grid=${rect('.book-grid')} foot=${rect('.shelf-foot')}`,
+    `rect card=${rect('.book-card')} wrap=${rect('.book-cover-wrap')} cover=${rect('.cover')} img=${rect('.cover img')}`,
+    `grid: display=${cs('.book-grid', 'display')} cols=${cs('.book-grid', 'grid-template-columns')} gap=${cs('.book-grid', 'gap')} justify-items=${cs('.book-grid', 'justify-items')}`,
+    `card: width=${cs('.book-card', 'width')} justify-self=${cs('.book-card', 'justify-self')} display=${cs('.book-card', 'display')}`,
+    `wrap: width=${cs('.book-cover-wrap', 'width')} display=${cs('.book-cover-wrap', 'display')}`,
+    `cover: width=${cs('.cover', 'width')} height=${cs('.cover', 'height')} padding-top=${cs('.cover', 'padding-top')} display=${cs('.cover', 'display')}`,
+  ].join('\n')
 }
 
 function BookCard({ book }: { book: BookRow }) {
