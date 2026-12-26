@@ -45,10 +45,10 @@ jobs:
           - 本版本更新与截图见 README 与 docs/GALLERY.md；完整源码：https://github.com/1suien/readbook
           NOTES
           )
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber
-            gh release edit "$TAG" --title "readbook $TAG" --notes "$NOTES"
-          else
-            gh release create "$TAG" "$APK" --title "readbook $TAG" --notes "$NOTES" --latest
+          # 并发容错：main 推送与 tag 推送可能同时命中同一个 tag；谁先创建 Release 都可以，随后统一上传并覆盖附件。
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "readbook $TAG" --notes "$NOTES" --latest || true
           fi
+          gh release upload "$TAG" "$APK" --clobber
+          gh release edit "$TAG" --title "readbook $TAG" --notes "$NOTES"
           gh release view "$TAG"
