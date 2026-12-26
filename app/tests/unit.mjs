@@ -149,12 +149,24 @@ check(manual.includes('书籍正文、PDF / CBZ 原始文件与 AI 密钥不包�
 
 console.log('\n[8] 前后端文案一致性抽查')
 const src = (p) => fs.readFileSync(path.join(root, p), 'utf8')
+const styles = src('src/styles.css')
 const readerPage = src('src/pages/ReaderPage.tsx')
 check(readerPage.includes('aria-label="目录"') && readerPage.includes('aria-label="全文搜索"') && readerPage.includes('aria-label="阅读设置"'), '阅读器提供目录/全文搜索/阅读设置按钮')
 check(readerPage.includes('aria-label="伴读"') && readerPage.includes('data-testid="reader-ai-button"'), '阅读器提供伴读侧栏按钮')
-check(readerPage.includes('ReaderPanel') && readerPage.includes('panelTab'), '阅读器接入侧栏面板')
+check(
+  readerPage.includes('ReaderPanel') && readerPage.includes('toggleToc') && readerPage.includes('toggleAi') && readerPage.includes('toc-docked') && readerPage.includes('ai-docked'),
+  '阅读器接入目录/伴读两个独立侧栏（宽屏可同时停靠）',
+)
 const readerPanel = src('src/components/reader/ReaderPanel.tsx')
-check(readerPanel.includes('data-testid="panel-tab-toc"') && readerPanel.includes('data-testid="panel-tab-ai"'), '阅读器侧栏含目录/伴读两个标签')
+check(
+  readerPanel.includes("panel: PanelKind") && readerPanel.includes("side: 'left' | 'right'") && readerPanel.includes('data-panel={panel}') && !readerPanel.includes('panel-tab-'),
+  '阅读器侧栏按目录（左）/伴读（右）拆分，不再共用标签',
+)
+check(
+  /\.reader-page\.toc-docked \.r-stage[\s\S]{0,80}left: var\(--r-toc-w\)/.test(styles) &&
+    /\.reader-page\.ai-docked \.r-stage[\s\S]{0,80}right: var\(--r-ai-w\)/.test(styles),
+  '宽屏同时停靠时正文左右同时让位',
+)
 check(readerPanel.includes('CompanionChat') && readerPanel.includes('compact'), '阅读器侧栏复用伴读对话组件')
 const companion = src('src/components/CompanionChat.tsx')
 check(companion.includes('MANUAL_QUESTIONS') && companion.includes('BOOK_QUESTIONS') && companion.includes('citationUrl'), '伴读组件提供示例问题与出处跳转')

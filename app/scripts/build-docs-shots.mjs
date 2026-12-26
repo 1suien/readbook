@@ -440,7 +440,7 @@ await page.waitForFunction(
 )
 await page.waitForTimeout(1100)
 await shot('04b-reader-companion', { wait: 500 })
-await page.locator('[data-testid="panel-close"]').click()
+await page.locator('[data-testid="panel-close-ai"]').click()
 await page.waitForTimeout(500)
 
 // 返回详情：此时已有阅读时长、划线、书签
@@ -599,19 +599,19 @@ await dpage.waitForSelector('.detail-title', { timeout: 10000 })
 await dpage.locator('[data-testid="start-reading"]').click()
 await dpage.waitForSelector('.flow-pager', { timeout: 15000 })
 await dpage.waitForTimeout(1300)
-// 宽屏：目录侧栏停靠在右侧，正文并排收窄
+// 宽屏：目录停靠在左侧，正文并排收窄
 await dpage.locator('.r-top button[aria-label="目录"]').click()
-await dpage.waitForSelector('[data-testid="reader-panel"]', { timeout: 5000 })
+await dpage.waitForSelector('[data-testid="reader-panel"][data-panel="toc"]', { timeout: 5000 })
 await dpage.waitForTimeout(1100)
 await dpage.screenshot({ path: path.join(OUT, '19-desktop-reader.png') })
 console.log('  · 19-desktop-reader.png')
-// 切到伴读：直接问这本书
-await dpage.locator('[data-testid="panel-tab-ai"]').click()
+// 再开伴读：目录与伴读同时停靠在正文左右（对齐参考视频）
+await dpage.locator('[data-testid="reader-ai-button"]').click()
 await dpage.waitForTimeout(900)
-await dpage.locator('[data-testid="reader-panel"] .question-chip').first().click()
+await dpage.locator('[data-testid="reader-panel"][data-panel="ai"] .question-chip').first().click()
 await dpage.waitForFunction(
   () => {
-    const cards = document.querySelectorAll('[data-testid="reader-panel"] .msg-assistant-card')
+    const cards = document.querySelectorAll('[data-testid="reader-panel"][data-panel="ai"] .msg-assistant-card')
     const last = cards[cards.length - 1]
     return last && !last.classList.contains('is-pending') && last.querySelector('.source-card')
   },

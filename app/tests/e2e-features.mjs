@@ -671,17 +671,28 @@ dpage.on('pageerror', (e) => dErrors.push('pageerror: ' + e.message))
 await dpage.goto(BASE, { waitUntil: 'domcontentloaded' })
 await dpage.waitForFunction(() => document.querySelectorAll('.book-card').length >= 6, null, { timeout: 30000 })
 await dpage.waitForTimeout(1200)
-const navBox = await dpage.locator('.app-nav').boundingBox()
-const mainBox = await dpage.locator('.app-main').boundingBox()
-check(Boolean(navBox && navBox.x <= 2 && navBox.width >= 180 && navBox.height > 500), '桌面左侧导航栏固定显示', JSON.stringify(navBox))
-check(Boolean(mainBox && mainBox.x >= (navBox?.width || 0) - 2), '主内容区位于导航栏右侧')
+// 宽屏首页对齐参考图：隐藏左侧栏，顶栏标签居中、图标靠右，纯封面墙横向排布
+const homeNavDisplay = await dpage.evaluate(() => {
+  const nav = document.querySelector('.app-nav')
+  return nav ? getComputedStyle(nav).display : 'none'
+})
+const tabsCenter = await dpage.evaluate(() => {
+  const tabs = document.querySelector('.home-tabs')
+  if (!tabs) return 0
+  const r = tabs.getBoundingClientRect()
+  return Math.round(r.x + r.width / 2)
+})
+const homeActBox = await dpage.locator('.home-actions').boundingBox()
+check(homeNavDisplay === 'none', '桌面首页隐藏左侧导航栏（顶栏标签式首页）', homeNavDisplay)
+check(Math.abs(tabsCenter - 640) <= 40, '桌面首页书架/笔记/伴读标签居中', `center=${tabsCenter}`)
+check(Boolean(homeActBox && homeActBox.x + homeActBox.width >= 1200), '桌面首页图标工具栏靠右', JSON.stringify(homeActBox))
 const cardsPerRow = await dpage.evaluate(() => {
   const cards = Array.from(document.querySelectorAll('.book-card'))
   if (cards.length < 2) return 0
   const top = cards[0].getBoundingClientRect().top
   return cards.filter((c) => Math.abs(c.getBoundingClientRect().top - top) < 8).length
 })
-check(cardsPerRow >= 3, '桌面书架多列排布', `perRow=${cardsPerRow}`)
+check(cardsPerRow >= 6, '桌面首页封面墙单行铺开（6 本示例一排）', `perRow=${cardsPerRow}`)
 await dpage.screenshot({ path: path.join(SHOTS, '16-desktop-shelf.png') })
 await dpage.locator('.book-card', { hasText: '慢读记' }).first().click()
 await dpage.waitForSelector('.detail-title', { timeout: 10000 })
@@ -706,33 +717,65 @@ await dpage.locator('.r-top button[aria-label="目录"]').click()
 await dpage.waitForSelector('[data-testid="reader-panel"]', { timeout: 5000 })
 await dpage.waitForTimeout(700)
 const pagerW = await dpage.evaluate(() => {
-  const p = document.querySelector('.flow-pager')
+  const p = document.querySelector('.flow-frame')
   return p ? Math.round(p.getBoundingClientRect().width) : 0
 })
-check(pagerW > 0 && pagerW <= 960, '桌面打开目录侧栏后正文并排收窄（停靠）', `pager=${pagerW}`)
-const panelBox = await dpage.locator('[data-testid="reader-panel"]').boundingBox()
-check(Boolean(panelBox && panelBox.x + panelBox.width >= 1276), '桌面目录侧栏停靠在右缘', JSON.stringify(panelBox))
+check(pagerW > 0 && pagerW <= 760, '桌面打开目录侧栏后正文保持舒适列宽（停靠）', `frame=${pagerW}`)
+const panelBox = await dpage.locator('[data-testid="reader-panel"][data-panel="toc"]').boundingBox()
+check(Boolean(panelBox && panelBox.x <= 4 && panelBox.width >= 240), '桌面目录侧栏停靠在左缘', JSON.stringify(panelBox))
 await dpage.locator('[data-testid="reader-panel"] .toc-item', { hasText: '第三章' }).click()
 await dpage.waitForTimeout(900)
 const chTitle = await dpage.locator('.r-ch-title').innerText()
 check(chTitle.includes('第三章'), '桌面目录点击跳章且侧栏保持展开', chTitle)
 check((await dpage.locator('[data-testid="reader-panel"]').count()) === 1, '桌面目录侧栏跳章后仍展开')
-await dpage.locator('[data-testid="panel-tab-ai"]').click()
-await dpage.waitForTimeout(700)
-const questionChip = dpage.locator('[data-testid="reader-panel"] .question-chip').first()
-check((await questionChip.count()) === 1, '桌面侧栏可切到伴读并显示示例问题')
+// 再开伴读：与目录同时停靠，正文左右同时让位
+await dpage.locator('[data-testid="reader-ai-button"]').click()
+await dpage.waitForTimeout(900)
+check((await dpage.locator('[data-testid="reader-panel"]').count()) === 2, '桌面可同时展示目录与伴读两个侧栏')
+const aiBox = await dpage.locator('[data-testid="reader-panel"][data-panel="ai"]').boundingBox()
+check(Boolean(aiBox && aiBox.x + aiBox.width >= 1276), '桌面伴读侧栏停靠在右缘', JSON.stringify(aiBox))
+const pagerW2 = await dpage.evaluate(() => {
+  const p = document.querySelector('.flow-frame')
+  return p ? Math.round(p.getBoundingClientRect().width) : 0
+})
+check(pagerW2 > 0 && pagerW2 < pagerW, '目录与伴读同时打开后正文再收窄', `${pagerW} → ${pagerW2}`)
+const tocStill = await dpage.locator('[data-testid="reader-panel"][data-panel="toc"] .toc-item').count()
+check(tocStill >= 3, '打开伴读后目录侧栏仍可见', `toc=${tocStill}`)
+const questionChip = dpage.locator('[data-testid="reader-panel"][data-panel="ai"] .question-chip').first()
+check((await questionChip.count()) === 1, '桌面伴读侧栏显示示例问题')
 await questionChip.click()
 await dpage.waitForFunction(
   () => {
-    const cards = document.querySelectorAll('[data-testid="reader-panel"] .msg-assistant-card')
+    const cards = document.querySelectorAll('[data-testid="reader-panel"][data-panel="ai"] .msg-assistant-card')
     const last = cards[cards.length - 1]
     return last && !last.classList.contains('is-pending') && last.querySelector('.source-card')
   },
   null,
   { timeout: 15000 },
 )
-check((await dpage.locator('[data-testid="reader-panel"] .source-card').count()) >= 1, '桌面阅读器内伴读回答附出处')
+check((await dpage.locator('[data-testid="reader-panel"][data-panel="ai"] .source-card').count()) >= 1, '桌面阅读器内伴读回答附出处')
+await dpage.keyboard.press('Escape')
+await dpage.waitForTimeout(500)
+check(
+  (await dpage.locator('[data-testid="reader-panel"][data-panel="ai"]').count()) === 0 &&
+    (await dpage.locator('[data-testid="reader-panel"][data-panel="toc"]').count()) === 1,
+  '桌面 Esc 先收起最后打开的伴读，目录仍在',
+)
 await dpage.screenshot({ path: path.join(SHOTS, '17-desktop-reader.png') })
+// 其它桌面页面仍保留左侧导航栏
+await dpage.goto(BASE + '#/stats', { waitUntil: 'domcontentloaded' })
+await dpage.waitForSelector('.stats-hero', { timeout: 10000 })
+await dpage.waitForTimeout(700)
+const navBox = await dpage.evaluate(() => {
+  const nav = document.querySelector('.app-nav')
+  const main = document.querySelector('.app-main')
+  if (!nav || !main) return null
+  const nb = nav.getBoundingClientRect()
+  const mb = main.getBoundingClientRect()
+  return { navX: Math.round(nb.x), navW: Math.round(nb.width), navH: Math.round(nb.height), mainX: Math.round(mb.x) }
+})
+check(Boolean(navBox && navBox.navX <= 2 && navBox.navW >= 180 && navBox.navH > 500), '桌面统计页保留左侧导航栏', JSON.stringify(navBox))
+check(Boolean(navBox && navBox.mainX >= navBox.navW - 2), '主内容区位于导航栏右侧', JSON.stringify(navBox))
 check(dErrors.length === 0, '桌面端无控制台报错', dErrors.slice(0, 2).join(' | '))
 await dctx.close()
 

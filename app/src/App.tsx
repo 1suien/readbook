@@ -132,7 +132,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${route.page === 'library' ? ' home-shell' : ''}`}>
       <nav className="app-nav" aria-label="主导航">
         <div className="app-nav-brand" aria-hidden="true">
           <span className="brand-seal">读</span>

@@ -1,9 +1,9 @@
-// 阅读器侧栏：目录与伴读。宽屏停靠在右侧，窄屏是一张抽屉。
+// 阅读器侧栏：目录停靠左侧、伴读停靠右侧。宽屏时并排停靠在正文两边，窄屏是从对应方向滑出的抽屉。
 import { CompanionChat } from '../CompanionChat'
 import type { BookRow, Chapter, Citation } from '../../types'
 import { Icon } from '../Icons'
 
-export type PanelTab = 'toc' | 'ai'
+export type PanelKind = 'toc' | 'ai'
 
 export interface ReaderPanelProps {
   book: BookRow
@@ -12,9 +12,9 @@ export interface ReaderPanelProps {
   totalPages: number
   currentChapterId?: string
   currentPage: number
-  tab: PanelTab
+  panel: PanelKind
+  side: 'left' | 'right'
   docked: boolean
-  onTab: (tab: PanelTab) => void
   onClose: () => void
   onSelectChapter: (index: number) => void
   onSelectPage: (page: number) => void
@@ -28,62 +28,45 @@ export function ReaderPanel({
   totalPages,
   currentChapterId,
   currentPage,
-  tab,
+  panel,
+  side,
   docked,
-  onTab,
   onClose,
   onSelectChapter,
   onSelectPage,
   onJumpCitation,
 }: ReaderPanelProps) {
+  const isToc = panel === 'toc'
+  const label = isToc ? '目录' : '伴读'
   return (
     <>
       {!docked ? <div className="r-panel-backdrop" aria-hidden="true" onClick={onClose} /> : null}
       <aside
-        className={`r-panel${docked ? ' is-docked' : ''}`}
+        className={`r-panel r-panel-${panel} is-${side}${docked ? ' is-docked' : ''}`}
         role="complementary"
-        aria-label="目录与伴读"
+        aria-label={label}
         data-testid="reader-panel"
+        data-panel={panel}
       >
         <div className="rp-head">
-          <div className="rp-tabs" role="tablist" aria-label="侧栏内容">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'toc'}
-              className={`rp-tab${tab === 'toc' ? ' is-on' : ''}`}
-              onClick={() => onTab('toc')}
-              data-testid="panel-tab-toc"
-            >
-              <Icon name="toc" size={16} />
-              目录
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'ai'}
-              className={`rp-tab${tab === 'ai' ? ' is-on' : ''}`}
-              onClick={() => onTab('ai')}
-              data-testid="panel-tab-ai"
-            >
-              <Icon name="memory" size={16} />
-              伴读
-            </button>
+          <div className="rp-title">
+            <Icon name={isToc ? 'toc' : 'memory'} size={16} />
+            <span>{label}</span>
           </div>
           <button
             type="button"
             className="icon-btn rp-close"
-            aria-label="关闭侧栏"
-            title="收起侧栏"
+            aria-label={`关闭${label}`}
+            title={`收起${label}`}
             onClick={onClose}
-            data-testid="panel-close"
+            data-testid={`panel-close-${panel}`}
           >
             <Icon name="close" size={18} />
           </button>
         </div>
 
         <div className="rp-body">
-          {tab === 'toc' ? (
+          {isToc ? (
             kind === 'flow' ? (
               <div className="rp-toc">
                 <p className="rp-hint">共 {chapters.length} 章 · 点标题跳转</p>

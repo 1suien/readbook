@@ -1,7 +1,7 @@
 {
   "name": "readbook-reader",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "readbook —— 本地优先的电子阅读与阅读记忆（Android / Web）",
   "type": "module",
   "scripts": {
