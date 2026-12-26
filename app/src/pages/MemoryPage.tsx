@@ -4,7 +4,7 @@ import { navigate, useDbData } from '../hooks'
 import { clearChat, getAllAnnotations, getAnnotations, getBooks, getChunks } from '../lib/db'
 import { toast } from '../lib/toast'
 import { CompanionChat } from '../components/CompanionChat'
-import { HomeTabs } from '../components/HomeTabs'
+import { PageTopBar } from '../components/PageTopBar'
 import { Icon } from '../components/Icons'
 import { Confirm } from '../components/Modal'
 
@@ -46,9 +46,7 @@ export function MemoryPage({ bookId }: { bookId?: string }) {
 
   return (
     <div className="page memory-page">
-      <div className="subpage-tabs">
-        <HomeTabs active="memory" />
-      </div>
+      <PageTopBar active="memory" />
       <div className="memory-head">
         <div className="memory-head-row">
           <div>

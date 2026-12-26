@@ -140,7 +140,7 @@ const manualPublic = fs.readFileSync(path.join(samples, 'readbook-manual.md'), '
 check(manual === manualPublic, '手册源与公开副本一致')
 const sections = (manual.match(/^## /gm) || []).length
 check(sections === 8, '手册 8 个章节', `sections=${sections}`)
-for (const kw of ['九种常见电子书格式', 'PDF 为整页阅读', 'CBZ 为纯图片', '其余七种格式', '系统默认', '用 AI 组织回答', '备份口令', '首页顶栏是「书架 / 笔记 / 伴读」', '目录、伴读、全文搜索', '首页的「笔记」标签']) {
+for (const kw of ['九种常见电子书格式', 'PDF 为整页阅读', 'CBZ 为纯图片', '其余七种格式', '系统默认', '用 AI 组织回答', '备份口令', '首页顶栏是「书架 / 笔记 / 伴读」', '目录、伴读、全文搜索', '首页的「笔记」标签', '没有左侧导航栏', '已经在书架上了', '正在整理正文']) {
   check(manual.includes(kw), `手册包含承诺：“${kw}”`)
 }
 check(!manual.includes('其余八种'), '手册已修正“其余八种”')
@@ -174,10 +174,23 @@ const homeTabs = src('src/components/HomeTabs.tsx')
 check(homeTabs.includes('书架') && homeTabs.includes('笔记') && homeTabs.includes('伴读'), '首页标签为书架/笔记/伴读')
 const libraryPage = src('src/pages/LibraryPage.tsx')
 check(homeTabs.includes('data-testid="home-tabs"') && libraryPage.includes('HomeTabs'), '首页顶栏挂载分区标签')
-for (const id of ['home-search', 'import-button', 'home-filter', 'home-stats', 'home-settings', 'home-more']) {
+for (const id of ['home-search', 'import-button', 'home-stats', 'home-settings', 'home-more']) {
   check(libraryPage.includes(`data-testid="${id}"`), `首页顶栏提供 ${id}`)
 }
+check(!libraryPage.includes('home-filter') && !libraryPage.includes('shelf-filters') && !libraryPage.includes('sort-select'), '首页已移除筛选/排序图标与抽屉（顶栏 5 个图标）')
+check(libraryPage.includes('已经在书架上了') && libraryPage.includes('setQuery(\'\')'), '重复导入提示与导入后清空搜索已处理')
 check(libraryPage.includes('cover-wall') && !libraryPage.includes('book-meta'), '首页书架为纯封面墙')
+const pageTopBar = src('src/components/PageTopBar.tsx')
+check(pageTopBar.includes('PageTopBar') && pageTopBar.includes('top-stats') && pageTopBar.includes('top-settings'), '宽屏顶栏组件提供统计/我的快捷入口')
+const statsPageSrc = src('src/pages/StatsPage.tsx')
+check(src('src/pages/NotesPage.tsx').includes('PageTopBar') && src('src/pages/MemoryPage.tsx').includes('PageTopBar') && statsPageSrc.includes('PageTopBar') && src('src/pages/SettingsPage.tsx').includes('PageTopBar'), '笔记/伴读/统计/我的接入宽屏顶栏')
+check(!src('src/App.tsx').includes('home-shell'), '外壳不再区分首页/其它页（宽屏统一无左侧栏）')
+check(styles.includes('padding-top: 145%') && !styles.includes('aspect-ratio') && !styles.includes('container-type') && !styles.includes('cqw'), '封面用 padding 占位，不依赖 aspect-ratio / 容器查询（兼容旧 WebView）')
+check(!/inset:\s*0/.test(styles), '样式不使用 inset 简写（兼容旧 WebView）')
+check(styles.includes('min-height: 100vh') && styles.includes('min-height: 100dvh'), 'dvh 提供 vh 回退')
+check(/\.app-nav \{\s*display: none;/.test(styles) && styles.includes('.page-top'), '宽屏隐藏左侧栏，提供顶栏样式')
+check(src('src/lib/pdf.ts').includes('onProgress') && libraryPage.includes('import-page-progress') && libraryPage.includes('正在整理正文'), 'PDF 导入显示逐页整理进度')
+
 const notesPage = src('src/pages/NotesPage.tsx')
 check(notesPage.includes('全部') && notesPage.includes('划线') && notesPage.includes('笔记') && notesPage.includes('书签'), '笔记页按划线/笔记/书签汇总')
 const appSrc = src('src/App.tsx')

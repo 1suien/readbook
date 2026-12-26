@@ -60,6 +60,7 @@ body,
 
 body {
   margin: 0;
+  min-height: 100vh;
   min-height: 100dvh;
   color: var(--ink);
   font-family: var(--ui);
@@ -677,15 +678,18 @@ code {
   position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 2 / 2.9;
+  height: 0;
+  padding-top: 145%;
   overflow: hidden;
   border-radius: 5px;
   background: #e8e0cf;
-  container-type: inline-size;
 }
 .cover img {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -693,7 +697,10 @@ code {
 }
 .cover-sheen {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   pointer-events: none;
   background: linear-gradient(105deg, rgba(255, 255, 255, 0.16), transparent 42%, rgba(0, 0, 0, 0.1));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
@@ -704,7 +711,10 @@ code {
 }
 .cover-generic-frame {
   position: absolute;
-  inset: 6.5%;
+  top: 6.5%;
+  right: 6.5%;
+  bottom: 6.5%;
+  left: 6.5%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -725,7 +735,6 @@ code {
   font-family: var(--serif);
   font-weight: 600;
   font-size: 17px;
-  font-size: 14cqw;
   line-height: 1.15;
   letter-spacing: 0.04em;
   text-align: center;
@@ -749,7 +758,6 @@ code {
 .cover-generic-author {
   font-family: var(--serif);
   font-size: 10px;
-  font-size: 5.4cqw;
   letter-spacing: 0.12em;
   opacity: 0.72;
   white-space: nowrap;
@@ -760,14 +768,12 @@ code {
   bottom: 2%;
   display: grid;
   place-items: center;
-  width: 17%;
-  min-width: 16px;
-  aspect-ratio: 1;
+  width: 20px;
+  height: 20px;
   border-radius: 2px;
   color: #f9f2e2;
   font-family: var(--serif);
-  font-size: 9px;
-  font-size: 8cqw;
+  font-size: 11px;
   line-height: 1;
 }
 
@@ -775,6 +781,7 @@ code {
 .app-shell {
   display: flex;
   flex-direction: column;
+  min-height: 100vh;
   min-height: 100dvh;
 }
 .app-main {
@@ -849,6 +856,7 @@ code {
   align-items: center;
   justify-content: center;
   gap: 10px;
+  min-height: 70vh;
   min-height: 70dvh;
   text-align: center;
   padding: 44px 20px;
@@ -1341,7 +1349,8 @@ code {
   gap: 8px;
 }
 .sk-cover {
-  aspect-ratio: 2 / 2.9;
+  height: 0;
+  padding-top: 145%;
   border-radius: 5px;
 }
 .sk-bt {
@@ -1356,7 +1365,10 @@ code {
 /* 导入中 */
 .import-overlay {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 90;
   display: grid;
   place-items: center;
@@ -1401,6 +1413,7 @@ code {
   display: flex;
   flex-direction: column;
   gap: 7px;
+  max-height: 40vh;
   max-height: 40dvh;
   margin: 0 0 6px;
   padding: 0;
@@ -1426,7 +1439,10 @@ code {
 /* ---------- 弹窗 / 抽屉 / 提示 ---------- */
 .modal-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 100;
   display: flex;
   align-items: center;
@@ -1440,6 +1456,7 @@ code {
 .modal-card {
   width: 100%;
   max-width: 470px;
+  max-height: calc(100vh - 36px);
   max-height: calc(100dvh - 36px);
   overflow: auto;
   padding: 20px 20px 18px;
@@ -1565,7 +1582,10 @@ code {
 /* 底部抽屉 */
 .sheet-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 95;
   display: flex;
   align-items: flex-end;
@@ -1580,6 +1600,7 @@ code {
   flex-direction: column;
   width: 100%;
   max-width: 560px;
+  max-height: 84vh;
   max-height: 84dvh;
   padding: 6px 16px calc(12px + var(--safe-bottom));
   border-radius: 22px 22px 0 0;
@@ -1588,6 +1609,7 @@ code {
   animation: sheetUp 0.26s cubic-bezier(0.22, 0.9, 0.3, 1);
 }
 .sheet-tall {
+  max-height: 90vh;
   max-height: 90dvh;
 }
 .sheet-head {
@@ -2004,6 +2026,7 @@ code {
   align-items: center;
   justify-content: center;
   gap: 10px;
+  min-height: 42vh;
   min-height: 42dvh;
   font-size: 12.5px;
   letter-spacing: 0.06em;
@@ -2473,6 +2496,7 @@ code {
 .memory-page {
   display: flex;
   flex-direction: column;
+  min-height: calc(100vh - 96px);
   min-height: calc(100dvh - 96px);
   padding-bottom: 6px;
 }
@@ -3788,7 +3812,10 @@ button.overview-cell:hover {
   --r-top-h: 56px;
   --r-bottom-h: 56px;
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 40;
   overflow: hidden;
   background: var(--r-bg);
@@ -3854,7 +3881,10 @@ button.overview-cell:hover {
 
 .r-stage {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 10;
   overflow: hidden;
 }
@@ -4011,7 +4041,10 @@ button.overview-cell:hover {
 /* 加载 / 空态 */
 .reader-loader {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -4047,7 +4080,10 @@ button.overview-cell:hover {
 }
 .reader-empty {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -4392,7 +4428,10 @@ button.overview-cell:hover {
 /* 整页阅读 */
 .paged-reader {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 10;
   display: flex;
   align-items: center;
@@ -4601,10 +4640,12 @@ button.overview-cell:hover {
   .sheet {
     border-radius: 20px;
     padding-bottom: 16px;
+    max-height: 84vh;
     max-height: 84dvh;
     animation: popIn 0.22s ease;
   }
   .sheet-tall {
+    max-height: 86vh;
     max-height: 86dvh;
   }
   .sheet-head {
@@ -4702,6 +4743,7 @@ button.overview-cell:hover {
   .app-shell {
     display: grid;
     grid-template-columns: 236px minmax(0, 1fr);
+    min-height: 100vh;
     min-height: 100dvh;
   }
   .app-main {
@@ -4719,6 +4761,7 @@ button.overview-cell:hover {
     justify-content: flex-start;
     gap: 6px;
     width: auto;
+    height: 100vh;
     height: 100dvh;
     padding: 26px 16px 18px;
     background: linear-gradient(180deg, #f0e9da, #ece4d3);
@@ -5029,7 +5072,10 @@ button.overview-cell:hover {
 }
 .home-more-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 40;
 }
 .home-more {
@@ -5431,7 +5477,10 @@ button.overview-cell:hover {
 }
 .r-panel-backdrop {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 65;
   background: rgba(20, 16, 10, 0.34);
   -webkit-backdrop-filter: blur(2px);
@@ -5710,5 +5759,105 @@ button.overview-cell:hover {
   .app-shell.home-shell .shelf-foot {
     margin-top: 34px;
     text-align: center;
+  }
+}
+
+
+/* ============================================================
+   0.3.1：全站宽屏顶栏式布局（桌面端无左侧栏）
+   ============================================================ */
+.page-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.page-top .home-tab {
+  font-size: 16px;
+  color: var(--faint);
+}
+.page-top .home-tab.is-active {
+  color: var(--ink);
+}
+.page-top-actions {
+  display: none;
+}
+.page-top.is-aux {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .app-shell {
+    display: block;
+  }
+  .app-nav {
+    display: none;
+  }
+  .app-main {
+    padding-bottom: 40px;
+  }
+  .page {
+    max-width: 1240px;
+    padding: 28px 44px 44px;
+  }
+  .home-head {
+    margin-bottom: 30px;
+  }
+  .home-bar,
+  .page-top {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    min-height: 52px;
+  }
+  .home-tabs {
+    grid-column: 2;
+    justify-content: center;
+    gap: 6px 14px;
+    flex-wrap: nowrap;
+  }
+  .home-tab {
+    font-size: 21px;
+  }
+  .home-tab-sep {
+    font-size: 16px;
+  }
+  .home-actions {
+    grid-column: 3;
+    justify-self: end;
+  }
+  .home-act {
+    width: 36px;
+    height: 36px;
+  }
+  .cover-wall .book-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 34px 26px;
+  }
+  .shelf-foot {
+    margin-top: 34px;
+    text-align: center;
+  }
+  .page-top {
+    margin-bottom: 22px;
+  }
+  .page-top .home-tab {
+    font-size: 21px;
+  }
+  .page-top-actions {
+    display: flex;
+  }
+  .page-top.is-aux {
+    display: grid;
+  }
+}
+
+/* 0.3.1：宽屏下把「我的」内容列居中，避免全幅后偏左 */
+@media (min-width: 960px) {
+  .settings-stack {
+    max-width: 880px;
+    margin-left: auto;
+    margin-right: auto;
   }
 }

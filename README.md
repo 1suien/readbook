@@ -2,19 +2,19 @@
 
 > 读进去，记得住。
 
-readbook 是一个**本地优先**的电子阅读器：九种常见电子书格式、极简封面墙首页、笔记汇总、阅读器内可同时停靠的**目录（左）与伴读（右）侧栏**、逐句阅读、划线批注与书签、只依据你书架上原文回答的「伴读 / 阅读记忆」、可选的 BYOK AI 助手、阅读统计，以及不依赖账号的备份与迁移。
+readbook 是一个**本地优先**的电子阅读器：九种常见电子书格式、极简封面墙首页、笔记汇总、阅读器内可同时停靠的**目录（左）与伴读（右）侧栏**、逐句阅读、划线批注与书签、只依据你书架上原文回答的「伴读 / 阅读记忆」、可选的 BYOK AI 助手、阅读统计，以及不依赖账号的备份与迁移。0.3.1 起整站宽屏统一为「无左侧栏、顶栏标签居中」的全幅顶栏式布局。
 
 产品思路参考了开源阅读器 [ReadAware](https://github.com/ahpxex/read-aware)（AGPL-3.0）的功能设定；**readbook 的代码、界面、文案、示例书与图标均为独立实现**，不包含其代码、素材或品牌标识。
 
 ## 直接下载
 
-- **GitHub Release（推荐）**：<https://github.com/1suien/readbook/releases/tag/v0.3.0> — 打开后在 **Assets** 里点 `readbook-0.3.0-debug.apk` 即可下载
-- **Release 附件直链**：<https://github.com/1suien/readbook/releases/download/v0.3.0/readbook-0.3.0-debug.apk>
-- **仓库内 APK 直链**：<https://github.com/1suien/readbook/raw/main/readbook-0.3.0-debug.apk>
+- **GitHub Release（推荐）**：<https://github.com/1suien/readbook/releases/tag/v0.3.1> — 打开后在 **Assets** 里点 `readbook-0.3.1-debug.apk` 即可下载
+- **Release 附件直链**：<https://github.com/1suien/readbook/releases/download/v0.3.1/readbook-0.3.1-debug.apk>
+- **仓库内 APK 直链**：<https://github.com/1suien/readbook/raw/main/readbook-0.3.1-debug.apk>
 - **本机预览（同一环境）**：<http://127.0.0.1:4173/>（Web 版，与 APK 同一套前端代码）
 - 仓库首页：<https://github.com/1suien/readbook>（根目录可见 APK 文件；也可 Code → Download ZIP 下载整包）
 
-- Android APK：[`readbook-0.3.0-debug.apk`](readbook-0.3.0-debug.apk)（约 11 MB，`com.readbook.reader`，版本 0.3.0）
+- Android APK：[`readbook-0.3.1-debug.apk`](readbook-0.3.1-debug.apk)（约 11 MB，`com.readbook.reader`，版本 0.3.1）
 - 截图：[`docs/screenshots/`](docs/screenshots/) · 图集：[`docs/GALLERY.md`](docs/GALLERY.md)
 - 技术栈：React 18 + TypeScript + Vite 5 + Dexie(IndexedDB) + pdf.js 3.11 + JSZip + marked；Android 壳为 Capacitor 6（Core + App 插件）
 - 许可：[MIT](LICENSE)（代码）· [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)（组件、字体与示例内容）
@@ -42,17 +42,18 @@ readbook 是一个**本地优先**的电子阅读器：九种常见电子书格�
 
 ### 首页、书架与导入
 
-- **首页**：顶栏是「书架 / 笔记 / 伴读」三个文字标签，右侧一排小图标依次为搜索、导入（＋）、筛选与排序、阅读统计、设置与更多；下方是**纯封面墙**（只陈列封面，阅读进度以封面底部一条细线表示；书名、作者与状态保留给读屏与无障碍标签；点开即详情）。筛选/搜索以轻量抽屉从顶栏下方展开，点开即用、不占常驻空间。宽屏（≥960px）时首页采用**全幅顶栏布局**：隐藏左侧导航栏，文字标签居中、图标工具栏靠右、封面墙整行铺开——与参考截图一致；其它页面仍保留左侧导航栏。
+- **首页**：顶栏是「书架 / 笔记 / 伴读」三个文字标签，右侧一排小图标依次为搜索、导入（＋）、阅读统计、设置与更多；下方是**纯封面墙**（只陈列封面，按最近阅读顺序排开，阅读进度以封面底部一条细线表示；书名、作者与状态保留给读屏与无障碍标签；点开即详情）。搜索以轻量抽屉从顶栏下方展开，点开即用、不占常驻空间。宽屏（≥960px）时整站为**全幅顶栏布局**：没有左侧导航栏，文字标签居中、图标工具栏靠右、内容铺满居中；「笔记」「伴读」页同样以顶部标签切换，顶栏右侧的统计、我的小图标可直达对应页面；手机端保留底部导航。
 - 九种格式：**TXT / Markdown / HTML / EPUB / FB2 / DOCX / ODT / PDF / CBZ**，支持一次选择多个文件导入（Android 走系统文件选择器；自动识别编码、从 EPUB/FB2/HTML/DOCX/ODT 中提取书名、作者、简介与目录）。
 - 首次启动自动放入 6 本示例读本（见下文），可直接体验；可在「我的」里一键补回示例读本。
 - 右上角「更多」还能直接去备份与恢复、补回示例读本或查看关于。
-- 书架搜索（书名/作者/标签）、状态筛选（全部/想读/在读/读完）、排序（最近阅读/加入时间/书名）。
-- **重复导入不覆盖批注与进度**：书籍编号由内容哈希得出，重新导入同一文件会自动接回划线、书签、进度与阅读时长。
+- 首页搜索（书名/作者/标签）；封面固定按最近阅读顺序陈列（0.3.1 起按反馈移除筛选与排序入口，搜索仍在顶栏保留）。
+- **重复导入不覆盖批注与进度**：书籍编号由内容哈希得出，重新导入同一文件会自动接回划线、书签、进度与阅读时长；如果这本书已经在书架上，会明确提示“已经在书架上了”，不会重复占位。
+- **导入反馈更清楚**：导入结束后搜索框自动清空并收起，新书直接出现在封面上；较大的 PDF 会显示“正在整理正文… 第 x / y 页”的逐页进度（每 3 页让出主线程刷新界面），不会看起来像卡死。
 - 不支持的格式（如 MOBI/AZW3/CBR 等）会在导入结果里明确说明，不影响其它文件。
 
 ### 笔记页
 
-- 首页「笔记」标签（或底部导航「笔记」）把**所有书里的划线、批注与书签**聚在同一页：按书分组、按类型筛选（全部 / 划线 / 笔记 / 书签）、按关键词搜索；点一条就回到书里那一页；空态给出引导。
+- 首页「笔记」标签（或底部导航「笔记」）把**所有书里的划线、批注与书签**聚在同一页：按书分组、按类型筛选（全部 / 划线 / 笔记 / 书签）、按关键词搜索；点一条就回到书里那一页；空态给出引导。宽屏下与首页同用顶栏式布局（无左侧栏，标签居中，右侧统计/我的入口）。
 - 每本书的详情页仍保留该书自己的划线/书签列表，可与笔记页互补。
 
 ### 阅读
@@ -98,7 +99,7 @@ readbook 是一个**本地优先**的电子阅读器：九种常见电子书格�
 
 ### 适配
 
-- 手机 390×844 优先设计（底部标签栏：书架 / 笔记 / 伴读 / 统计 / 我的；首页顶栏文字标签为书架 / 笔记 / 伴读）；桌面 ≥960px 时首页为**全幅顶栏式**（隐藏左侧导航栏、标签居中、图标靠右，封面墙铺满整行），其它页面保留左侧导航 + 居中内容；阅读器全屏沉浸、无导航栏；阅读器 ≥1024px 时**目录停靠左侧、伴读停靠右侧**，两块可同时打开，正文并排收窄居中。
+- 手机 390×844 优先设计（底部标签栏：书架 / 笔记 / 伴读 / 统计 / 我的；顶栏文字标签为书架 / 笔记 / 伴读）；桌面 ≥960px 时整站为**全幅顶栏式**（无左侧导航栏、标签居中、图标靠右、内容居中铺满）：首页、笔记、伴读、统计、我的均如此；阅读器全屏沉浸、无导航栏；阅读器 ≥1024px 时**目录停靠左侧、伴读停靠右侧**，两块可同时打开，正文并排收窄居中。
 - Android 实体返回键：先关弹层/清选区 → 记忆单书回全部 → 阅读器回书籍详情 → 其它页回书架 → 书架退到后台（`@capacitor/app`）。
 - 允许明文 HTTP（`usesCleartextTraffic`），以便连接局域网内的 Ollama 等本机 AI 服务；不申请额外运行时权限（清单中只有 `INTERNET`，以及 AndroidX 自动加入的应用私有权限 `com.readbook.reader.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`）。
 
@@ -133,7 +134,7 @@ readbook 是一个**本地优先**的电子阅读器：九种常见电子书格�
 | --- | --- | --- |
 | ![桌面端首页](docs/screenshots/18-desktop-library.png) | ![桌面端目录](docs/screenshots/19-desktop-reader.png) | ![桌面端双栏](docs/screenshots/20-desktop-reader-ai.png) |
 
-| 桌面端 · 伴读页 | 桌面端 · 笔记页 |
+| 桌面端 · 伴读页（无左栏顶栏式） | 桌面端 · 笔记页（无左栏顶栏式） |
 | --- | --- |
 | ![桌面端伴读](docs/screenshots/21-desktop-memory.png) | ![桌面端笔记](docs/screenshots/22-desktop-notes.png) |
 
@@ -143,27 +144,27 @@ readbook 是一个**本地优先**的电子阅读器：九种常见电子书格�
 
 | 文件 | 说明 |
 | --- | --- |
-| [`readbook-0.3.0-debug.apk`](readbook-0.3.0-debug.apk) | Android 调试签名 APK，11,052,506 字节。<br>`sha256: e45a4155d94ded11e5d83c9349d593402b00160ce837921f23ab46545818f5c5` |
+| [`readbook-0.3.1-debug.apk`](readbook-0.3.1-debug.apk) | Android 调试签名 APK，11,052,875 字节。<br>`sha256: c6e01adbf114692fa960861ab871a76339c60f71ee9737bb3e5cd86527e3177f` |
 | [`docs/screenshots/`](docs/screenshots/) | 24 张正式截图 + 应用图标（手机 390×844 @2x、桌面 1280×900；`11-settings-prefs.png` 为阅读偏好面板局部） |
 | [`app/`](app/) | 完整源码（Web 应用 + Capacitor Android 工程 + 测试 + 构建脚本） |
 | [`README.md`](README.md) / [`docs/GALLERY.md`](docs/GALLERY.md) | 本文档与截图图集 |
 
 APK 信息（`aapt2 dump badging` 与 `apksigner verify` 核对）：
 
-- package `com.readbook.reader`，versionName `0.3.0`，versionCode `3`
+- package `com.readbook.reader`，versionName `0.3.1`，versionCode `4`
 - 应用名「readbook」，启动 Activity `com.readbook.reader.MainActivity`
 - minSdk 22（Android 5.1），targetSdk / compileSdk 34；仅 `INTERNET` 与 AndroidX 自带的应用私有权限
 - debug 签名（APK Signature Scheme v1 + v2，`apksigner verify` 通过），**不是发布版签名**
-- 已包含：最新 Web 构建产物（含全幅顶栏首页、笔记页与阅读器双侧栏——目录左、伴读右，可同时停靠）、6 本示例书与封面、PDF 字体与 worker、应用图标与启动图（全部密度）
+- 已包含：最新 Web 构建产物（含整站无左栏全幅顶栏布局、笔记页与阅读器双侧栏——目录左、伴读右可同时停靠、封面旧 WebView 兼容修复与 PDF 导入进度）、6 本示例书与封面、PDF 字体与 worker、应用图标与启动图（全部密度）
 
 安装方式：
 
 ```bash
-adb install -r readbook-0.3.0-debug.apk
+adb install -r readbook-0.3.1-debug.apk
 # 或者把 APK 拷到手机上，用文件管理器点击安装（需允许“安装未知来源应用”）
 ```
 
-> **验证边界（如实说明）**：本构建环境没有 Android 设备或模拟器，APK **未做真机启动验证**；已完成的验证是：Web 端全量单元测试 105 条与 216 条 Playwright E2E、`tsc --noEmit`、`vite build`、Gradle `assembleDebug` 成功、`aapt2` 包信息核对、`apksigner` 签名校验，以及核对 APK 内包含的 Web 产物哈希与 `dist/` 一致。Android 侧特有逻辑（实体返回键、文件选择器、明文 HTTP、备份文本复制降级）在 Web 端以同一套 React 代码实现并做了行为测试，但未在 WebView 内实测。
+> **验证边界（如实说明）**：本构建环境没有 Android 设备或模拟器，APK **未做真机启动验证**；已完成的验证是：Web 端全量单元测试 117 条与 232 条 Playwright E2E、`tsc --noEmit`、`vite build`、Gradle `assembleDebug` 成功、`aapt2` 包信息核对、`apksigner` 签名校验，以及核对 APK 内包含的 Web 产物哈希与 `dist/` 一致。Android 侧特有逻辑（实体返回键、文件选择器、明文 HTTP、备份文本复制降级）在 Web 端以同一套 React 代码实现并做了行为测试，但未在 WebView 内实测。
 
 ---
 
@@ -186,6 +187,7 @@ npm run preview    # http://127.0.0.1:4173
 cd app
 source ../tools/browser-env.sh          # 仅本机环境需要：补齐 Chromium 共享库与字体
 node scripts/build-samples.mjs          # 生成 public/samples 下的 6 本示例书与封面（依赖 Playwright+Chromium 渲染 PDF/CBZ）
+node scripts/build-fixtures.mjs         # 生成 tests/fixtures 下的 DOCX/ODT/HTML/TXT 与 120 页 PDF（运行 E2E 时会自动重建）
 node scripts/build-android-assets.mjs   # 生成 Android 各密度图标与启动图到 android/app/src/main/res
 node scripts/build-docs-shots.mjs       # 生成 README 截图到 ../docs/screenshots（需要 4173 预览服务）
 ```
@@ -222,34 +224,34 @@ GRADLE_USER_HOME=/tmp/gradle-home \
 ---
 
 
-> 发布提示：仓库已配置 `.github/workflows/release.yml`——推送 `v*` 标签（或手动触发 workflow）时，GitHub Actions 会自动创建/更新对应的 Release，并把根目录的 `readbook-*.apk` 上传为 Release 附件。历史版本 `v0.0.1`、`v0.2.0` 与本次 `v0.3.0` 的 APK 附件均由该工作流生成；本次附件的 Web 构建哈希已核对与 `app/dist` 一致。
+> 发布提示：仓库已配置 `.github/workflows/release.yml`——推送 `v*` 标签（或手动触发 workflow）时，GitHub Actions 会自动创建/更新对应的 Release，并把根目录的 `readbook-*.apk` 上传为 Release 附件。历史版本 `v0.0.1`、`v0.2.0`、`v0.3.0` 与本次 `v0.3.1` 的 APK 附件均由该工作流生成；本次附件的 Web 构建哈希已核对与 `app/dist` 一致。
 
 ## 测试与验证
 
-三套 E2E 共 **216 条断言**，单元测试 **105 条**，全部通过；`tsc --noEmit` 通过。
+三套 E2E 共 **232 条断言**，单元测试 **117 条**，全部通过；`tsc --noEmit` 通过。
 
 ```bash
 cd app
-npm test             # tsc --noEmit + tests/unit.mjs（105 条）
+npm test             # tsc --noEmit + tests/unit.mjs（117 条）
 npm run build
 npm run test:e2e     # 需要 Chromium（本机经 tools/browser-env.sh 配置）；自动起 4173 静态服务并顺序运行三套 E2E
 # 或单独跑：
 source ../tools/browser-env.sh
-node tests/e2e-core.mjs        # 77 条
-node tests/e2e-features.mjs    # 108 条
-node tests/e2e-formats.mjs     # 31 条
+node tests/e2e-core.mjs        # 81 条
+node tests/e2e-features.mjs    # 116 条
+node tests/e2e-formats.mjs     # 35 条
 ```
 
 | 套件 | 条数 | 覆盖内容 |
 | --- | --- | --- |
-| `tests/unit.mjs` | 105 | 示例 EPUB（mimetype/OPF/spine/封面/正文）与 CBZ（7 张 JPEG）结构、PDF 页数与内嵌字体、FB2 三篇；6 本示例文件/封面/关键句、慢读记 5 章与字数、手册 8 章与产品承诺关键词（首页/笔记/伴读/侧栏）；源码抽查（九种格式、首页顶栏 testid、HomeTabs 三标签、纯封面墙、NotesPage、ReaderPanel 双栏与 `toc-docked`/`ai-docked` 让位、CompanionChat 复用、阅读器按钮、`normalizePdfText`、关键 CSS 类、`home-shell` 全幅首页、字体 3 个 `@font-face` 等） |
-| `tests/e2e-core.mjs` | 77 | 首启播种、首页搜索/筛选抽屉、TXT 导入与重复导入接回、详情状态/评分（0.5 步进）/标签/编辑信息、文字书分页与翻页、工具栏显隐、Aa 主题/字体/字号、目录侧栏跳章（手机跳转后自动收起）、划词高亮与写笔记、批注/书签抽屉与加书签、逐句聚焦、高亮点击补写、阅读计时与进度、刷新保持、伴读示例问题与出处跳转、单书范围、自定义提问、统计、控制台无报错 |
-| `tests/e2e-features.mjs` | 108 | PDF（页数/页码侧栏/搜索“立春”跳第 2 页/书签/计时/文本块）、CBZ（7 页/无搜索无 Aa/页码侧栏跳页/书签）、EPUB、FB2、MD 阅读；AI：配置保存、测试连接、SSE 流式回答、`[1]` 引用与出处卡片、关闭服务后降级提示；备份：导出弹窗 JSON、下载一致性、生成 `RB1:` 口令、清空、恢复合并、划线重新锚定；桌面 1280×900 布局、键盘与滚轮翻页；首页隐藏左栏/标签居中/图标靠右/封面整行；目录停靠左缘后正文舒适列宽；同时打开目录（左）与伴读（右）两栏、正文进一步收窄、目录仍可见、伴读回答附出处；Esc 先关伴读再保留目录；其它桌面页仍保留左侧导航 |
-| `tests/e2e-formats.mjs` | 31 | DOCX（标题/作者/两章/列表项）、ODT（两章）、HTML（两章/引用/元数据）导入与阅读；每本建检索块；`.mobi` 不支持提示且不入架；删除确认、详情状态、格式标签、无控制台报错 |
+| `tests/unit.mjs` | 117 | 示例 EPUB（mimetype/OPF/spine/封面/正文）与 CBZ（7 张 JPEG）结构、PDF 页数与内嵌字体、FB2 三篇；6 本示例文件/封面/关键句、慢读记 5 章与字数、手册 8 章与产品承诺关键词（首页/笔记/伴读/侧栏/顶栏式/重复导入/PDF 进度）；源码抽查（九种格式、首页顶栏 5 个 testid、无筛选入口、导入清空搜索、PageTopBar 与全站无左栏、纯封面墙、NotesPage、ReaderPanel 双栏、CompanionChat 复用、阅读器按钮、`normalizePdfText`、不再依赖 `aspect-ratio`/`container-type`/`cqw`/`inset` 简写、`dvh` 的 `vh` 回退、PDF 逐页进度、字体 3 个 `@font-face` 等） |
+| `tests/e2e-core.mjs` | 81 | 首启播种、首页搜索（已无筛选/排序入口）、TXT 导入（提示带书名、导入后自动清空搜索）与重复导入（提示“已经在书架上了”）、详情状态/评分（0.5 步进）/标签/编辑信息、文字书分页与翻页、工具栏显隐、Aa 主题/字体/字号、目录侧栏跳章（手机跳转后自动收起）、划词高亮与写笔记、批注/书签抽屉与加书签、逐句聚焦、高亮点击补写、阅读计时与进度、刷新保持、伴读示例问题与出处跳转、单书范围、自定义提问、统计、控制台无报错 |
+| `tests/e2e-features.mjs` | 108 | PDF（页数/页码侧栏/搜索“立春”跳第 2 页/书签/计时/文本块）、CBZ（7 页/无搜索无 Aa/页码侧栏跳页/书签）、EPUB、FB2、MD 阅读；AI：配置保存、测试连接、SSE 流式回答、`[1]` 引用与出处卡片、关闭服务后降级提示；备份：导出弹窗 JSON、下载一致性、生成 `RB1:` 口令、清空、恢复合并、划线重新锚定；桌面 1280×900 布局、键盘与滚轮翻页；首页隐藏左栏/标签居中/图标靠右/封面整行；目录停靠左缘后正文舒适列宽；同时打开目录（左）与伴读（右）两栏、正文进一步收窄、目录仍可见、伴读回答附出处；Esc 先关伴读再保留目录；桌面端首页 5 图标、笔记/伴读/统计/我的均为无左栏顶栏式（标签居中、右侧快捷入口、我的内容列居中） |
+| `tests/e2e-formats.mjs` | 35 | DOCX（标题/作者/两章/列表项）、ODT（两章）、HTML（两章/引用/元数据）导入与阅读；每本建检索块；导入 120 页 PDF《长夜》时显示“第 x / 120 页”逐页进度、入库 120 页与 120 页文字并出现在首页；`.mobi` 不支持提示且不入架；删除确认、详情状态、格式标签、无控制台报错 |
 
-- E2E 用 Playwright Core 驱动 Chromium，手机视口 390×844 @2x + 桌面 1280×900；`tests/fixtures/` 中的 DOCX/ODT/HTML/TXT（《夜航船》）由 `scripts/build-fixtures.mjs` 生成，运行 E2E 前会自动重建。
+- E2E 用 Playwright Core 驱动 Chromium，手机视口 390×844 @2x + 桌面 1280×900；`tests/fixtures/` 中的 DOCX/ODT/HTML/TXT 与 120 页 PDF《长夜》（测试 PDF 逐页导入进度）由 `scripts/build-fixtures.mjs` 生成，运行 E2E 前会自动重建；`tests/fixtures/` 整体不入库（见 `.gitignore`）。
 - 截图脚本 `scripts/build-docs-shots.mjs` 自带本地模拟 AI 服务（127.0.0.1:4188），并注入了统计页演示数据；这些只发生在截图用的浏览器 profile 中。
-- 未覆盖：真实 Android 设备/模拟器启动与交互、真实第三方 AI 服务、真实手机上的文件下载/选择器行为；双栏停靠与全幅首页的 E2E 覆盖 1280×900（≥1024px / ≥960px 断点由同一 CSS 媒体查询控制），手机 390×844 覆盖左右抽屉一次开一个的切换。
+- 未覆盖：真实 Android 设备/模拟器启动与交互、真实第三方 AI 服务、真实手机上的文件下载/选择器行为、旧版 Android System WebView 真机（0.3.1 的封面兼容修复以“禁用 `aspect-ratio` 后卡片高度塌成 0、首页空白”的方式复现了用户截图，并在修复后验证正常）；双栏停靠与全幅首页的 E2E 覆盖 1280×900（≥1024px / ≥960px 断点由同一 CSS 媒体查询控制），手机 390×844 覆盖左右抽屉一次开一个的切换。
 
 ---
 
@@ -257,7 +259,7 @@ node tests/e2e-formats.mjs     # 31 条
 
 ```
 /root/readbook
-├── readbook-0.3.0-debug.apk      # 交付 APK（仓库根目录，直接下载）
+├── readbook-0.3.1-debug.apk      # 交付 APK（仓库根目录，直接下载）
 ├── docs/
 │   ├── GALLERY.md                  # 24 张截图图集与说明
 │   └── screenshots/                # 正式截图 + app-icon.png
@@ -266,7 +268,7 @@ node tests/e2e-formats.mjs     # 31 条
 └── app/                            # 应用源码
     ├── src/
     │   ├── pages/                  # Library / Notes / BookDetail / Reader / Memory / Stats / Settings
-    │   ├── components/             # HomeTabs、CompanionChat、Cover、Icons、Modal(Confirm/Toasts)、reader/(ReaderPanel、FlowReader、PagedReader、Sheets、NoteEditor)
+    │   ├── components/             # PageTopBar、HomeTabs、CompanionChat、Cover、Icons、Modal(Confirm/Toasts)、reader/(ReaderPanel、FlowReader、PagedReader、Sheets、NoteEditor)
     │   ├── lib/                    # text/importer/pdf/covers/memory/ai/backup/stats/seeds/db/prefs 等
     │   ├── hooks.ts / App.tsx / main.tsx / styles.css / fonts.css
     │   └── assets/fonts/           # ReadBook Serif（思源宋体子集，3 个 woff2 切片，约 3.5 MB）
@@ -294,7 +296,8 @@ node tests/e2e-formats.mjs     # 31 条
 | `components/reader/PagedReader.tsx` | PDF/CBZ 整页渲染与翻页 |
 | `pages/MemoryPage.tsx` | 伴读页：首页标签与范围 chips、清空对话，主体为共享的 CompanionChat |
 | `components/CompanionChat.tsx` | 伴读对话核心：范围化检索（BM25）、本机摘录 / SSE 流式 AI 回答、引用出处卡片、对话持久化；页面与阅读器侧栏共用 |
-| `components/HomeTabs.tsx` | 首页顶栏文字标签（书架 / 笔记 / 伴读）与窄屏尺寸适配 |
+| `components/HomeTabs.tsx` | 顶栏文字标签（书架 / 笔记 / 伴读）与窄屏尺寸适配 |
+| `components/PageTopBar.tsx` | 宽屏各页的顶栏容器：标签居中 + 右侧统计/我的快捷图标；手机端只保留标签（底部导航仍在），宽屏下整站因此无需左侧导航栏 |
 | `pages/NotesPage.tsx` | 笔记页：全部书的划线/批注/书签汇总、类型筛选、搜索、跳回原文 |
 
 ---
@@ -319,7 +322,8 @@ node tests/e2e-formats.mjs     # 31 条
 - **阅读记忆**：BM25（中英分词 + 停用词 + 子串加权）在全部或单书范围内检索，叠加该书划线/笔记；离线回答只摘录原文句子并标注序号，AI 回答把检索片段作为上下文并要求模型标注 `[1][2]`，随后只保留能对应到实际片段的引用。
 - **备份**：书籍内容可重建（重新导入同一文件），因此备份只搬「痕迹」；口令 `RB1:` 为版本化 base64url(JSON)，完整文件为 `.readbook.json`；恢复先校验再预览，合并为按主键 upsert，覆盖为清空重建。
 - **示例书**：全部随应用打包在 `public/samples/`，以 `manifest.json` 描述；首次启动（或补回示例）时导入并生成索引，不联网。
-- **首页与双栏阅读**：首页以纯封面墙为主，参照用户提供的平板参考图，把「书架 / 笔记 / 伴读」改为顶栏文字标签、把搜索/导入/筛选/统计/设置/更多收进右侧一排图标；宽屏（≥960px）时首页切为全幅顶栏式（隐藏左侧导航栏、标签居中、图标靠右、封面墙铺满），其它页面保留左侧导航。搜索与筛选以顶栏下方抽屉展开，减少常驻控件。阅读器的目录与伴读参照参考视频拆成**左右两块独立面板**：目录在左、伴读在右，≥1024px 时皆停靠正文两侧且可同时打开，正文用 CSS 让出两侧宽度并重排（FlowReader 的 `reanchor()` 先把当前页首字符偏移记下来，重排后精确回到同一句；测量后分页）；手机上侧栏变为从左/右滑入的抽屉，一次只开一个，点外部或关闭收起；Esc 逐层关闭（先最后打开的侧栏）。整页格式（PDF/CBZ）的目录为页码网格。
+- **首页、顶栏式布局与双栏阅读**：首页以纯封面墙为主，参照用户提供的平板参考图，把「书架 / 笔记 / 伴读」改为顶栏文字标签、把搜索/导入/统计/设置/更多收进右侧一排图标（0.3.1 按反馈删去筛选/排序按钮，封面固定按最近阅读顺序陈列；搜索仍在顶栏下方以抽屉展开）。宽屏（≥960px）时整站（首页、笔记、伴读、统计、我的）统一为无左栏的全幅顶栏式（标签居中、图标靠右、内容居中铺满），手机端保留底部导航。阅读器的目录与伴读参照参考视频拆成**左右两块独立面板**：目录在左、伴读在右，≥1024px 时皆停靠正文两侧且可同时打开，正文用 CSS 让出两侧宽度并重排（FlowReader 的 `reanchor()` 先把当前页首字符偏移记下来，重排后精确回到同一句；测量后分页）；手机上侧栏变为从左/右滑入的抽屉，一次只开一个，点外部或关闭收起；Esc 逐层关闭（先最后打开的侧栏）。整页格式（PDF/CBZ）的目录为页码网格。
+- **旧 WebView 兼容（0.3.1）**：用户反馈“导入书籍有 bug”的根因是封面卡片高度依赖 `aspect-ratio`：旧版 Android System WebView 缺少该特性时卡片高度塌成 0，导入实际成功但首页看起来空白。0.3.1 起 `.cover` 改用 `padding-top: 145%` 占位 + 绝对定位图片，不再使用 `aspect-ratio` / 容器查询 / `cqw`；`inset` 简写拆成四向属性，`dvh` 声明前提供 `vh` 回退，让整页与遮罩在旧内核上也稳定。同时修正重复导入提示（区分新建 / 接回 / 已在书架）、导入后自动清空搜索，并为 PDF 导入加入逐页进度与每 3 页一次的主线程让出。
 
 ---
 
@@ -337,6 +341,7 @@ node tests/e2e-formats.mjs     # 31 条
 - 没有云同步/多设备实时同步；跨设备迁移通过备份文件或备份口令，恢复后需重新导入书籍文件。
 - 统计截图使用演示数据（见截图说明）；APK 为 debug 签名且未做真机启动验证（见“交付物与安装”的验证边界）。
 - 备份不含正文与原始文件；清空数据不可恢复，请先备份。
+- 旧版 Android System WebView 兼容修复（封面占位、`vh` 回退）未在真实旧版 WebView 设备上验证；若设备系统 WebView 过旧（低于 Android 8 级别的内核），部分现代 CSS 仍可能表现异常，建议更新系统 WebView。
 
 ---
 

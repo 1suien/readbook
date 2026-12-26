@@ -7,41 +7,25 @@ import { ensureSeeded, useSeeding } from '../lib/seeds'
 import { importFileList, pickFiles, type ImportFailure } from '../lib/pick'
 import { toast } from '../lib/toast'
 import { formatDate, formatDuration } from '../lib/util'
-import { STATUS_LABEL, STATUS_OPTIONS, percentOf } from '../lib/labels'
-import type { BookRow, ReadingStatus } from '../types'
+import { STATUS_LABEL, percentOf } from '../lib/labels'
+import type { BookRow } from '../types'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icons'
 import { Modal } from '../components/Modal'
 import { HomeTabs } from '../components/HomeTabs'
 
-type Filter = 'all' | ReadingStatus
-type SortKey = 'recent' | 'added' | 'title' | 'time'
+/** 首页固定按最近阅读展示：在读优先，其余按加入时间倒序 */
+function sortRecent(books: BookRow[]): BookRow[] {
+  return [...books].sort(
+    (a, b) => Number(a.hasContent) - Number(b.hasContent) || (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0) || b.addedAt - a.addedAt,
+  )
+}
 
-const SORTS: { value: SortKey; label: string }[] = [
-  { value: 'recent', label: '最近阅读' },
-  { value: 'added', label: '最近添加' },
-  { value: 'title', label: '按书名' },
-  { value: 'time', label: '按阅读时长' },
-]
-
-function sortBooks(books: BookRow[], sort: SortKey): BookRow[] {
-  const arr = [...books]
-  const byPending = (a: BookRow, b: BookRow) => Number(a.hasContent) - Number(b.hasContent)
-  arr.sort((a, b) => {
-    const pend = byPending(b, a)
-    if (pend !== 0) return pend
-    switch (sort) {
-      case 'added':
-        return b.addedAt - a.addedAt
-      case 'title':
-        return a.title.localeCompare(b.title, 'zh-Hans-CN')
-      case 'time':
-        return (b.readSeconds || 0) - (a.readSeconds || 0)
-      default:
-        return (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0) || b.addedAt - a.addedAt
-    }
-  })
-  return arr
+interface ImportProgressState {
+  done: number
+  total: number
+  name: string
+  detail?: { phase: 'text'; page: number; pages: number } | null
 }
 
 export function LibraryPage() {
@@ -51,12 +35,9 @@ export function LibraryPage() {
     return { books, daily, annotations, bookmarks }
   }, [])
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
-  const [sort, setSort] = useState<SortKey>('recent')
   const [showSearch, setShowSearch] = useState(false)
-  const [showFilters, setShowFilters] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
-  const [progress, setProgress] = useState<{ done: number; total: number; name: string } | null>(null)
+  const [progress, setProgress] = useState<ImportProgressState | null>(null)
   const [failures, setFailures] = useState<ImportFailure[] | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -66,27 +47,19 @@ export function LibraryPage() {
     [data],
   )
 
-  const filtered = useMemo(() => {
+  const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
     let list = books
-    if (filter !== 'all') list = list.filter((b) => b.status === filter)
     if (q) {
       list = list.filter((b) => {
         const hay = `${b.title} ${b.author} ${(b.tags || []).join(' ')} ${b.description || ''}`.toLowerCase()
         return hay.includes(q)
       })
     }
-    return sortBooks(list, sort)
-  }, [books, filter, query, sort])
-
-  const counts = useMemo(() => {
-    const c: Record<Filter, number> = { all: books.length, want: 0, reading: 0, finished: 0 }
-    for (const b of books) c[b.status] = (c[b.status] || 0) + 1
-    return c
-  }, [books])
+    return sortRecent(list)
+  }, [books, query])
 
   const pendingCount = books.filter((b) => !b.hasContent).length
-  const filterActive = filter !== 'all' || sort !== 'recent'
 
   useEffect(() => {
     if (showSearch) {
@@ -101,11 +74,18 @@ export function LibraryPage() {
     setMoreOpen(false)
     const files = await pickFiles({ multiple: true })
     if (files.length === 0) return
-    setProgress({ done: 0, total: files.length, name: files[0].name })
-    const result = await importFileList(files, (index, total, name) => {
-      setProgress({ done: index, total, name })
-    })
-    setProgress(null)
+    setProgress({ done: 0, total: files.length, name: files[0].name, detail: null })
+    let result
+    try {
+      result = await importFileList(files, (index, total, name, detail) => {
+        setProgress({ done: index, total, name, detail: detail || null })
+      })
+    } finally {
+      setProgress(null)
+    }
+    // 导入完成后清空搜索，避免新书被当前搜索条件隐藏
+    setQuery('')
+    setShowSearch(false)
     if (result.failed.length > 0) {
       setFailures(result.failed)
       if (result.ok.length > 0) {
@@ -114,9 +94,20 @@ export function LibraryPage() {
       }
     } else if (result.ok.length > 0) {
       const single = result.ok.length === 1 ? result.ok[0] : null
-      if (single && single.reattached) toast(`《${single.book.title}》已接回笔记与进度`, 'ok')
-      else if (result.ok.every((o) => o.reattached)) toast(`已接回 ${result.ok.length} 本书的笔记与进度`, 'ok')
-      else toast(`已把 ${result.ok.length} 本书放上书架`, 'ok')
+      if (single) {
+        if (single.reattached) toast(`《${single.book.title}》已接回笔记与进度`, 'ok')
+        else if (!single.created) toast(`《${single.book.title}》已经在书架上了，笔记与进度都还在`, 'ok')
+        else toast(`已把《${single.book.title}》放上书架`, 'ok')
+      } else {
+        const added = result.ok.filter((o) => o.created).length
+        const reattached = result.ok.filter((o) => o.reattached).length
+        const kept = result.ok.length - added - reattached
+        const parts: string[] = []
+        if (added > 0) parts.push(`已把 ${added} 本书放上书架`)
+        if (reattached > 0) parts.push(`接回 ${reattached} 本`)
+        if (kept > 0) parts.push(`${kept} 本已在书架`)
+        toast(parts.join('，'), 'ok')
+      }
     }
   }
 
@@ -151,7 +142,7 @@ export function LibraryPage() {
   }
 
   return (
-    <div className={`page shelf-page home-page${showSearch || showFilters ? ' drawers-open' : ''}`}>
+    <div className={`page shelf-page home-page${showSearch ? ' drawers-open' : ''}`}>
       <header className="home-head">
         <div className="home-bar">
           <HomeTabs active="shelf" />
@@ -164,7 +155,6 @@ export function LibraryPage() {
               title="搜索"
               data-testid="home-search"
               onClick={() => {
-                setShowFilters(false)
                 setShowSearch((v) => {
                   if (v) setQuery('')
                   return !v
@@ -183,21 +173,6 @@ export function LibraryPage() {
               disabled={Boolean(progress)}
             >
               <Icon name="plus" size={22} />
-            </button>
-            <button
-              type="button"
-              className={`home-act${showFilters || filterActive ? ' is-on' : ''}`}
-              aria-label="筛选与排序"
-              aria-expanded={showFilters}
-              title="筛选与排序"
-              data-testid="home-filter"
-              onClick={() => {
-                setShowSearch(false)
-                setShowFilters((v) => !v)
-              }}
-            >
-              <Icon name="filter" size={19} />
-              {filterActive && !showFilters ? <span className="home-act-dot" aria-hidden="true" /> : null}
             </button>
             <button
               type="button"
@@ -293,59 +268,20 @@ export function LibraryPage() {
           </div>
         ) : null}
 
-        {showFilters ? (
-          <div className="home-drawer home-filter-row">
-            <div className="shelf-filters">
-              <div className="chips" role="tablist" aria-label="按阅读状态筛选">
-                {(['all', ...STATUS_OPTIONS] as Filter[]).map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    role="tab"
-                    aria-selected={filter === f}
-                    className={`chip${filter === f ? ' chip-active' : ''}`}
-                    onClick={() => setFilter(f)}
-                  >
-                    {f === 'all' ? '全部' : STATUS_LABEL[f]}
-                    <span className="chip-count">{counts[f]}</span>
-                  </button>
-                ))}
-              </div>
-              <label className="sort-select">
-                <span className="sr-only">排序方式</span>
-                <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="排序方式">
-                  {SORTS.map((s) => (
-                    <option key={s.value} value={s.value}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-                <Icon name="chevronRight" size={14} className="sort-chev" />
-              </label>
-            </div>
-          </div>
-        ) : null}
       </header>
 
       <section className="shelf-section cover-wall" aria-label="我的书架">
-        {filtered.length === 0 ? (
+        {visible.length === 0 ? (
           <div className="empty-card">
             <div className="empty-seal" aria-hidden="true">
               读
             </div>
-            {query || filter !== 'all' ? (
+            {query ? (
               <>
-                <h3>{query ? `没有找到「${query}」` : `还没有${STATUS_LABEL[filter as ReadingStatus]}的书`}</h3>
-                <p>换个词试试，或者把筛选切回「全部」。</p>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => {
-                    setQuery('')
-                    setFilter('all')
-                  }}
-                >
-                  查看全部
+                <h3>没有找到「{query}」</h3>
+                <p>换个词试试，或者清空搜索看看全部书。</p>
+                <button type="button" className="btn btn-ghost" onClick={() => setQuery('')}>
+                  清空搜索
                 </button>
               </>
             ) : (
@@ -366,7 +302,7 @@ export function LibraryPage() {
           </div>
         ) : (
           <div className="book-grid">
-            {filtered.map((b) => (
+            {visible.map((b) => (
               <BookCard key={b.id} book={b} />
             ))}
           </div>
@@ -389,11 +325,23 @@ export function LibraryPage() {
         <div className="import-overlay" role="status" aria-live="assertive">
           <div className="import-card">
             <span className="spinner" aria-hidden="true" />
-            <strong>正在把书放上书架…</strong>
-            <span className="import-file">{progress.name || '…'}</span>
-            <span className="import-count">
-              {Math.min(progress.total, progress.done + 1)} / {progress.total}
-            </span>
+            {progress.detail && progress.detail.pages > 1 ? (
+              <>
+                <strong>正在整理正文…</strong>
+                <span className="import-file">{progress.name || '…'}</span>
+                <span className="import-count" data-testid="import-page-progress">
+                  第 {Math.min(progress.detail.pages, progress.detail.page)} / {progress.detail.pages} 页
+                </span>
+              </>
+            ) : (
+              <>
+                <strong>正在把书放上书架…</strong>
+                <span className="import-file">{progress.name || '…'}</span>
+                <span className="import-count">
+                  {Math.min(progress.total, progress.done + 1)} / {progress.total}
+                </span>
+              </>
+            )}
           </div>
         </div>
       ) : null}

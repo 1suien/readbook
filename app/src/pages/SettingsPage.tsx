@@ -1,5 +1,6 @@
 // 我的：阅读偏好、AI 助手（BYOK）、数据与备份、关于
 import { useRef, useState } from 'react'
+import { PageTopBar } from '../components/PageTopBar'
 import { navigate, useDbData } from '../hooks'
 import { db, getAllAnnotations, getAllBookmarks, getBooks, clearReadingData } from '../lib/db'
 import { resetAllPrefs, resetReaderPrefs, setAiPrefs, setReaderPrefs, usePrefs } from '../lib/prefs'
@@ -70,6 +71,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
 export function SettingsPage() {
   return (
     <div className="page settings-page">
+      <PageTopBar aux current="settings" />
       <div className="settings-head">
         <p className="eyebrow">我的</p>
         <h1 className="page-title">把阅读留在自己手里</h1>
@@ -890,7 +892,7 @@ function AboutCard() {
           <h2 className="about-name">readbook</h2>
           <p className="about-tagline">读进去，记得住。</p>
         </div>
-        <span className="about-version">v0.3.0</span>
+        <span className="about-version">v0.3.1</span>
       </div>
       <p className="about-text">
         一个安静、本地优先的阅读器：九种格式、划线与批注、逐句聚焦，还有只属于你的阅读记忆。没有账号，没有广告，没有埋点；书和笔记默认只留在这台设备上。

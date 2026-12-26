@@ -42,6 +42,12 @@ export function pickFiles(opts: PickOptions = {}): Promise<File[]> {
   })
 }
 
+export interface ImportDetail {
+  phase: 'text'
+  page: number
+  pages: number
+}
+
 export interface ImportOutcome {
   book: BookRow
   created: boolean
@@ -59,14 +65,19 @@ export interface ImportBatchResult {
 }
 
 /** 依次导入多个文件；单个失败不影响其他文件 */
-export async function importFileList(files: File[], onProgress?: (index: number, total: number, name: string) => void): Promise<ImportBatchResult> {
+export async function importFileList(
+  files: File[],
+  onProgress?: (index: number, total: number, name: string, detail?: ImportDetail) => void,
+): Promise<ImportBatchResult> {
   const ok: ImportOutcome[] = []
   const failed: ImportFailure[] = []
   for (let i = 0; i < files.length; i++) {
     const file = files[i]
     onProgress?.(i, files.length, file.name)
     try {
-      const res = await importBook({ name: file.name, arrayBuffer: () => file.arrayBuffer() })
+      const res = await importBook({ name: file.name, arrayBuffer: () => file.arrayBuffer() }, {}, (detail) => {
+        onProgress?.(i, files.length, file.name, detail)
+      })
       ok.push(res)
     } catch (err) {
       failed.push({ name: file.name, message: err instanceof Error ? err.message : '导入失败' })

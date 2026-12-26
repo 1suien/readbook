@@ -154,6 +154,12 @@ async function pdfCoverDataUrl(buf: ArrayBuffer): Promise<string> {
   }
 }
 
+export interface ImportDetail {
+  phase: 'text'
+  page: number
+  pages: number
+}
+
 export interface ImportResult {
   book: BookRow
   created: boolean
@@ -161,7 +167,11 @@ export interface ImportResult {
 }
 
 /** 导入一个文件：返回写入后的书籍行 */
-export async function importBook(input: ImportInput, override: ImportOverride = {}): Promise<ImportResult> {
+export async function importBook(
+  input: ImportInput,
+  override: ImportOverride = {},
+  onDetail?: (detail: ImportDetail) => void,
+): Promise<ImportResult> {
   const name = input.name
   const format = detectFormat(name)
   if (!format) throw new Error(`「${name}」：${unsupportedHint(name)}`)
@@ -254,7 +264,7 @@ export async function importBook(input: ImportInput, override: ImportOverride = 
     let pageCount = 0
     let textPages: string[] = []
     try {
-      const info = await extractPdfInfo(buf)
+      const info = await extractPdfInfo(buf, (page, pages) => onDetail?.({ phase: 'text', page, pages }))
       pageCount = info.pageCount
       textPages = info.textPages
     } catch (err) {

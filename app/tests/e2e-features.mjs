@@ -693,6 +693,8 @@ const cardsPerRow = await dpage.evaluate(() => {
   return cards.filter((c) => Math.abs(c.getBoundingClientRect().top - top) < 8).length
 })
 check(cardsPerRow >= 6, '桌面首页封面墙单行铺开（6 本示例一排）', `perRow=${cardsPerRow}`)
+const homeActCount = await dpage.locator('.home-actions .home-act').count()
+check(homeActCount === 5 && (await dpage.locator('[data-testid="home-filter"]').count()) === 0, '首页顶栏为 5 个图标（已移除筛选/排序）', `acts=${homeActCount}`)
 await dpage.screenshot({ path: path.join(SHOTS, '16-desktop-shelf.png') })
 await dpage.locator('.book-card', { hasText: '慢读记' }).first().click()
 await dpage.waitForSelector('.detail-title', { timeout: 10000 })
@@ -762,20 +764,41 @@ check(
   '桌面 Esc 先收起最后打开的伴读，目录仍在',
 )
 await dpage.screenshot({ path: path.join(SHOTS, '17-desktop-reader.png') })
-// 其它桌面页面仍保留左侧导航栏
-await dpage.goto(BASE + '#/stats', { waitUntil: 'domcontentloaded' })
-await dpage.waitForSelector('.stats-hero', { timeout: 10000 })
-await dpage.waitForTimeout(700)
-const navBox = await dpage.evaluate(() => {
-  const nav = document.querySelector('.app-nav')
-  const main = document.querySelector('.app-main')
-  if (!nav || !main) return null
-  const nb = nav.getBoundingClientRect()
-  const mb = main.getBoundingClientRect()
-  return { navX: Math.round(nb.x), navW: Math.round(nb.width), navH: Math.round(nb.height), mainX: Math.round(mb.x) }
-})
-check(Boolean(navBox && navBox.navX <= 2 && navBox.navW >= 180 && navBox.navH > 500), '桌面统计页保留左侧导航栏', JSON.stringify(navBox))
-check(Boolean(navBox && navBox.mainX >= navBox.navW - 2), '主内容区位于导航栏右侧', JSON.stringify(navBox))
+// 全站宽屏顶栏式：笔记/伴读/统计/我的都不再有左侧导航栏
+async function topInfo(hash, sel) {
+  await dpage.goto(BASE + hash, { waitUntil: 'domcontentloaded' })
+  await dpage.waitForSelector(sel, { timeout: 12000 })
+  await dpage.waitForTimeout(700)
+  return dpage.evaluate(() => {
+    const nav = document.querySelector('.app-nav')
+    const top = document.querySelector('.page-top')
+    const tabs = document.querySelector('.page-top .home-tabs')
+    const actions = document.querySelector('.page-top-actions')
+    const tr = tabs?.getBoundingClientRect()
+    return {
+      nav: nav ? getComputedStyle(nav).display : 'none',
+      top: top ? getComputedStyle(top).display : 'none',
+      tabsCenter: tr ? Math.round(tr.x + tr.width / 2) : 0,
+      actions: actions ? getComputedStyle(actions).display : 'none',
+    }
+  })
+}
+const notesTop = await topInfo('#/notes', '.notes-page')
+check(notesTop.nav === 'none' && notesTop.top === 'grid', '桌面笔记页去掉左侧栏，使用顶栏式布局', JSON.stringify(notesTop))
+check(Math.abs(notesTop.tabsCenter - 640) <= 40 && notesTop.actions === 'flex', '桌面笔记页顶栏标签居中、右侧有统计/我的入口', JSON.stringify(notesTop))
+const memTop = await topInfo('#/memory', '.memory-page')
+check(memTop.nav === 'none' && memTop.top === 'grid', '桌面伴读页去掉左侧栏，使用顶栏式布局', JSON.stringify(memTop))
+check(Math.abs(memTop.tabsCenter - 640) <= 40 && memTop.actions === 'flex', '桌面伴读页顶栏标签居中、右侧有统计/我的入口', JSON.stringify(memTop))
+const statsTop = await topInfo('#/stats', '.stats-hero')
+check(statsTop.nav === 'none' && statsTop.top === 'grid', '桌面统计页去掉左侧栏，使用顶栏', JSON.stringify(statsTop))
+const statsActive = await dpage.locator('.page-top [data-testid="top-stats"]').evaluate((el) => el.classList.contains('is-on'))
+check(statsActive, '桌面统计页顶栏的“统计”图标处于选中态')
+const statsHeroBox = await dpage.locator('.stats-hero').boundingBox()
+check(Boolean(statsHeroBox && statsHeroBox.width >= 900), '桌面统计内容全幅铺开', JSON.stringify(statsHeroBox))
+const setTop = await topInfo('#/settings', '.settings-stack')
+check(setTop.nav === 'none' && setTop.top === 'grid', '桌面我的页去掉左侧栏，使用顶栏', JSON.stringify(setTop))
+const stackBox = await dpage.locator('.settings-stack').boundingBox()
+check(Boolean(stackBox && Math.abs(stackBox.x + stackBox.width / 2 - 640) <= 60), '桌面我的页内容列在全幅下居中', JSON.stringify(stackBox))
 check(dErrors.length === 0, '桌面端无控制台报错', dErrors.slice(0, 2).join(' | '))
 await dctx.close()
 

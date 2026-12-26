@@ -5,6 +5,7 @@ import { computeStats } from '../lib/stats'
 import { formatDuration } from '../lib/util'
 import { Icon } from '../components/Icons'
 import { Cover } from '../components/Cover'
+import { PageTopBar } from '../components/PageTopBar'
 
 function minutesLabel(sec: number): string {
   if (sec <= 0) return '0 分钟'
@@ -43,6 +44,7 @@ export function StatsPage() {
 
   return (
     <div className="page stats-page">
+      <PageTopBar aux current="stats" />
       <div className="stats-head">
         <p className="eyebrow">阅读统计</p>
         <h1 className="page-title">读过的每一页，都算数</h1>

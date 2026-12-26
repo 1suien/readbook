@@ -182,7 +182,50 @@ await page.locator('.r-back').click()
 await page.waitForSelector('.detail-title', { timeout: 8000 })
 await page.waitForTimeout(500)
 
-console.log('\n[5] 不支持的格式给出明确提示')
+console.log('\n[5] 导入 PDF：显示逐页整理进度')
+await page.goto(BASE + '#/shelf', { waitUntil: 'domcontentloaded' })
+await page.waitForSelector('.book-card', { timeout: 10000 })
+await page.waitForTimeout(400)
+{
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 8000 }), page.locator('[data-testid="import-button"]').click()])
+  await chooser.setFiles(path.join(FIX, '长夜.pdf'))
+  let progressText = ''
+  try {
+    await page.waitForSelector('[data-testid="import-page-progress"]', { timeout: 6000 })
+    progressText = await page.locator('[data-testid="import-page-progress"]').innerText()
+  } catch {}
+  check(/第 \d+ \/ 120 页/.test(progressText), '导入 PDF 时显示逐页整理进度', progressText.replace(/\s+/g, ' ').slice(0, 50))
+  await page.waitForFunction(() => !document.querySelector('.import-overlay'), null, { timeout: 30000 }).catch(() => {})
+  await page.waitForTimeout(900)
+  check((await page.locator('.book-card').count()) === 10, 'PDF《长夜》导入后出现在首页')
+  const pdfBook = await page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('readbook-db-v1')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const db = open.result
+          const req = db.transaction(['books', 'contents'], 'readonly').objectStore('books').getAll()
+          req.onsuccess = () => {
+            const book = req.result.find((b) => b.title === '长夜')
+            if (!book) return resolve({ found: false })
+            const cReq = db.transaction('contents', 'readonly').objectStore('contents').get(book.id)
+            cReq.onsuccess = () => {
+              db.close()
+              resolve({ found: true, format: book.format, pageCount: cReq.result?.content?.pageCount || 0, textPages: cReq.result?.content?.textPages?.length || 0 })
+            }
+            cReq.onerror = () => reject(cReq.error)
+          }
+          req.onerror = () => reject(req.error)
+        }
+      }),
+  )
+  check(Boolean(pdfBook.found) && pdfBook.format === 'pdf' && pdfBook.pageCount === 120 && pdfBook.textPages === 120, 'PDF 导入后保留 120 页与页内文字', JSON.stringify(pdfBook))
+  const pdfRow = page.locator('[data-testid="book-card"]').filter({ hasText: '长夜' })
+  check((await pdfRow.count()) === 1, '首页显示《长夜》封面卡片')
+}
+
+console.log('\n[6] 不支持的格式给出明确提示')
 await page.goto(BASE + '#/shelf', { waitUntil: 'domcontentloaded' })
 await page.waitForSelector('.book-card', { timeout: 10000 })
 await page.waitForTimeout(400)
@@ -202,7 +245,7 @@ fs.writeFileSync(mobi, Buffer.from('fake mobi content'))
   if (await okBtn.count()) await okBtn.click()
   await page.waitForTimeout(600)
 }
-check((await page.locator('.book-card').count()) === 9, '不支持的文件未加入书架')
+check((await page.locator('.book-card').count()) === 10, '不支持的文件未加入书架')
 
 check(consoleErrors.length === 0, '全程无控制台报错', consoleErrors.slice(0, 2).join(' | '))
 console.log(`\n结果：${passed} 通过，${failed} 失败`)

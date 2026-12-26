@@ -74,7 +74,10 @@ export interface PdfInfo {
   textPages: string[]
 }
 
-export async function extractPdfInfo(data: ArrayBuffer): Promise<PdfInfo> {
+export async function extractPdfInfo(
+  data: ArrayBuffer,
+  onProgress?: (page: number, pages: number) => void,
+): Promise<PdfInfo> {
   const doc = await openPdf(data)
   try {
     const pageCount = doc.numPages
@@ -87,6 +90,9 @@ export async function extractPdfInfo(data: ArrayBuffer): Promise<PdfInfo> {
       } catch {
         textPages.push('')
       }
+      onProgress?.(i, pageCount)
+      // 每几页让出一次事件循环，保证进度提示能刷新、界面不假死
+      if (i % 3 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0))
     }
     return { pageCount, textPages }
   } finally {

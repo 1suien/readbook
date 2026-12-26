@@ -127,4 +127,27 @@ fs.writeFileSync(
 `,
 )
 
+// PDF 测试文件《长夜》（120 页）：用于验证 PDF 导入时的逐页整理进度。
+{
+  const { chromium } = await import('playwright-core')
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_BIN || '/root/.cache/ms-playwright/chromium-1248/chrome-linux-arm64/chrome',
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--font-render-hinting=none'],
+  })
+  const page = await browser.newPage()
+  const sections = []
+  for (let i = 1; i <= 120; i++) {
+    sections.push(
+      `<section><h1>第 ${i} 页 · 长夜手记</h1><p>夜色落在书页上，像一层薄薄的霜。第 ${i} 段，讲一个安静的人，在灯下把一句话读了很多遍。他并不着急翻过去，因为有些句子，需要等一等，才会在心里亮起来。</p><p>这一段记的是窗外的风、桌上的茶，以及某一年冬天没能说完的话。翻到下一页时，故事仍会继续。</p></section>`,
+    )
+  }
+  await page.setContent(
+    `<html><head><style>@page{size:A5;margin:14mm}body{font-family:'Noto Serif CJK SC',serif;color:#222;font-size:11pt;line-height:1.8}section{page-break-after:always}h1{font-size:15pt;margin:0 0 10pt}section:last-child{page-break-after:auto}</style></head><body>${sections.join('')}</body></html>`,
+    { waitUntil: 'load' },
+  )
+  await page.evaluate(() => document.fonts.ready)
+  await page.pdf({ path: path.join(dir, '长夜.pdf'), format: 'A5', printBackground: true })
+  await browser.close()
+}
+
 console.log('fixtures written:', fs.readdirSync(dir).join(', '))

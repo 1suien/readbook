@@ -10,7 +10,7 @@ const TABS: { id: HomeTab; label: string; to: string }[] = [
   { id: 'memory', label: '伴读', to: '/memory' },
 ]
 
-export function HomeTabs({ active }: { active: HomeTab }) {
+export function HomeTabs({ active }: { active?: HomeTab | null }) {
   return (
     <nav className="home-tabs" aria-label="阅读分区" data-testid="home-tabs">
       {TABS.map((t, i) => (

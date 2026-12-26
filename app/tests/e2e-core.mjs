@@ -193,7 +193,8 @@ for (const t of ['慢读记', '檐下', '二十四节气', 'The Gift of the Magi
 }
 await page.screenshot({ path: path.join(SHOTS, '01-shelf.png'), fullPage: false })
 
-// 搜索与筛选
+// 搜索；首页不再提供筛选/排序图标与抽屉
+check((await page.locator('[data-testid="home-filter"]').count()) === 0, '首页顶栏没有筛选/排序入口')
 await page.locator('[data-testid="home-search"]').click()
 await page.waitForTimeout(400)
 await page.locator('[data-testid="shelf-search"]').fill('慢读')
@@ -202,15 +203,10 @@ check((await page.locator('.book-card').count()) === 1, '搜索“慢读”命�
 await page.locator('.search-clear').click()
 await page.waitForTimeout(400)
 check((await page.locator('.book-card').count()) === 6, '清空搜索恢复 6 本')
-await page.locator('[data-testid="home-filter"]').click()
+// 保持搜索状态导入：导入完成后应自动清空搜索，让新书可见
+await page.locator('[data-testid="shelf-search"]').fill('慢读')
 await page.waitForTimeout(400)
-await page.locator('.shelf-filters .chip', { hasText: '想读' }).click()
-await page.waitForTimeout(400)
-check((await page.locator('.book-card').count()) === 6, '筛选“想读”显示 6 本')
-await page.locator('.shelf-filters .chip', { hasText: '全部' }).click()
-await page.waitForTimeout(300)
-await page.locator('[data-testid="home-filter"]').click()
-await page.waitForTimeout(300)
+check((await page.locator('.book-card').count()) === 1, '重新搜索“慢读”命中 1 本')
 
 console.log('\n[2] 导入 TXT')
 let importOk = true
@@ -227,15 +223,22 @@ if (importOk) {
   await page.waitForFunction(() => document.querySelectorAll('.book-card').length >= 7, null, { timeout: 20000 }).catch(() => {})
   await page.waitForTimeout(700)
   const n = await page.locator('.book-card').count()
-  check(n === 7, '导入后书架 7 本', `实际 ${n}`)
+  check(n === 7, '导入后书架 7 本（搜索状态已自动清空）', `实际 ${n}`)
+  check((await page.locator('[data-testid="shelf-search"]').count()) === 0, '导入完成后搜索框自动收起')
+  const toastTxt = (await page.locator('.toast').allInnerTexts()).join(' ')
+  check(toastTxt.includes('已把《夜航船》放上书架'), '单本导入成功提示带书名', toastTxt)
   const txt = await page.locator('.shelf-page').innerText()
   check(txt.includes('夜航船'), '书架出现《夜航船》', txt.includes('夜航船') ? '' : '未找到')
+  await page.waitForTimeout(3600)
   await page.screenshot({ path: path.join(SHOTS, '02-shelf-imported.png') })
-  // 重复导入应接回而不是复制
+  // 重复导入：不新增书，并明确提示“已经在书架上了”
   const chooser2 = page.waitForEvent('filechooser', { timeout: 8000 })
   await page.locator('[data-testid="import-button"]').click()
   ;(await chooser2).setFiles('tests/fixtures/夜航船.txt')
-  await page.waitForTimeout(2200)
+  await page.waitForSelector('.toast:has-text("已经在书架上了")', { timeout: 9000 }).catch(() => {})
+  await page.waitForTimeout(900)
+  const dupToast = (await page.locator('.toast').allInnerTexts()).join(' ')
+  check(dupToast.includes('已经在书架上了'), '重复导入提示“已经在书架上了”', dupToast)
   const n2 = await page.locator('.book-card').count()
   check(n2 === 7, '重复导入同一文件不新增书', `实际 ${n2}`)
 }

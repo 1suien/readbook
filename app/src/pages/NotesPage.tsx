@@ -7,7 +7,7 @@ import { HL_LABEL } from '../lib/labels'
 import type { Annotation, Bookmark, BookRow } from '../types'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icons'
-import { HomeTabs } from '../components/HomeTabs'
+import { PageTopBar } from '../components/PageTopBar'
 
 type NoteFilter = 'all' | 'highlights' | 'notes' | 'bookmarks'
 
@@ -111,12 +111,12 @@ export function NotesPage() {
 
   return (
     <div className="page notes-page">
+      <PageTopBar active="notes" />
       <header className="notes-head">
         <div className="notes-top">
-          <HomeTabs active="notes" />
+          <p className="eyebrow">笔记</p>
           <span className="notes-total">共 {counts.all} 条痕迹</span>
         </div>
-        <p className="eyebrow">笔记</p>
         <h1 className="page-title">划过的线，写下的字</h1>
         <p className="page-sub">所有书里的划线、批注与书签都在这里；点一条，就回到书里的那一页。</p>
         <div className="search-box notes-search">
