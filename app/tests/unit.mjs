@@ -290,6 +290,25 @@ check(app.includes('ensureSeeded') && app.includes('Toasts'), 'App 负责示例�
 const main = src('src/main.tsx')
 check(main.includes('fonts.css') && main.includes('styles.css'), '入口引入字体与样式')
 
+// 0.4.2：PDF 文字层 / 划选 / 双指缩放
+const readerSrc = src('src/pages/ReaderPage.tsx')
+check(
+  readerSrc.includes("el.addEventListener('touchmove', onMove, { passive: false })") && readerSrc.includes('}, [content, initial])'),
+  '双指捏合监听随阅读器挂载后重新挂载',
+)
+check(readerSrc.includes("allowAnnotations={isFlow || content.kind === 'pdf'}") && readerSrc.includes('annotationChapterTitles'), 'PDF 划线可进入批注列表并显示页码')
+const layer = src('src/components/reader/PdfTextLayer.tsx')
+check(
+  layer.includes('getPdfPageText') && layer.includes('caretRangeFromPoint') && layer.includes('pdf-hl') && layer.includes('sel-toolbar'),
+  'PDF 文字层支持划选、划线高亮与点按批注',
+)
+check(
+  src('src/components/reader/PagedReader.tsx').includes('PdfTextLayer') && src('src/components/reader/ScrollPagedReader.tsx').includes('PdfTextLayer'),
+  '左右翻页与上下滑动都挂载 PDF 文字层',
+)
+check(pdf.includes('getPdfPageText') && pdf.includes('pageTextCache'), 'PDF 文字内容按页缓存')
+check(/pinchRef[\s\S]{0,600}setReaderPrefs\(\{ fontSize/.test(readerSrc), '文字书支持双指捏合调字号')
+
 console.log('\n[9] 安全与体积抽查')
 const allSrc = fs
   .readdirSync(path.join(root, 'src'), { recursive: true })

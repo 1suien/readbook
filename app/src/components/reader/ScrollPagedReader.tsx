@@ -1,11 +1,12 @@
 // 上下滑动整页阅读：PDF（按需渲染画布）与 CBZ（图片）连成一条可上下滚动的长页；支持页面缩放（内容宽度随缩放变化）
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type { CbzContent, PdfContent } from '../../types'
+import type { Annotation, CbzContent, HlColor, PdfContent } from '../../types'
 import { isAbortError, openPdf, renderPdfPage } from '../../lib/pdf'
 import { clamp } from '../../lib/util'
 import type { ReaderJump, ReaderState } from './types'
 import type { PagedReaderHandle } from './PagedReader'
+import { PdfTextLayer } from './PdfTextLayer'
 
 export interface ScrollPagedReaderProps {
   content: PdfContent | CbzContent
@@ -13,6 +14,11 @@ export interface ScrollPagedReaderProps {
   jump: ReaderJump | null
   onState: (s: ReaderState) => void
   zoom?: number
+  annotations?: Annotation[]
+  enabled?: boolean
+  onCreateAnnotation?: (input: { chapterId: string; start: number; end: number; text: string; color: HlColor }) => void
+  onOpenAnnotation?: (a: Annotation) => void
+  onWriteNote?: (draft: { start: number; end: number; text: string; color: HlColor; note: string }, chapterId: string) => void
 }
 
 const GAP = 14
@@ -23,7 +29,18 @@ export const ScrollPagedReader = forwardRef<PagedReaderHandle, ScrollPagedReader
   props,
   ref,
 ) {
-  const { content, initialPage, jump, onState, zoom = 1 } = props
+  const {
+    content,
+    initialPage,
+    jump,
+    onState,
+    zoom = 1,
+    annotations = [],
+    enabled = true,
+    onCreateAnnotation,
+    onOpenAnnotation,
+    onWriteNote,
+  } = props
   const kind = content.kind
   const pageCount = kind === 'pdf' ? content.pageCount : content.pages.length
   const z = clamp(zoom, 1, 3)
@@ -454,13 +471,28 @@ export const ScrollPagedReader = forwardRef<PagedReaderHandle, ScrollPagedReader
                   {kind === 'pdf' ? (
                     <>
                       {visible[i] && doc ? (
-                        <canvas
-                          key={`${i}-${canvasGen}`}
-                          data-gen={`${contentW}:${retryTick}`}
-                          className="page-canvas"
-                          data-testid="pdf-canvas"
-                          aria-label={`第 ${i + 1} 页`}
-                        />
+                        <>
+                          <canvas
+                            key={`${i}-${canvasGen}`}
+                            data-gen={`${contentW}:${retryTick}`}
+                            className="page-canvas"
+                            data-testid="pdf-canvas"
+                            aria-label={`第 ${i + 1} 页`}
+                          />
+                          {onCreateAnnotation && onOpenAnnotation && onWriteNote ? (
+                            <PdfTextLayer
+                              doc={doc}
+                              page={i + 1}
+                              cssW={contentW}
+                              cssH={pageHeights[i] || Math.round(contentW * ratioOf(i))}
+                              annotations={annotations}
+                              enabled={enabled}
+                              onCreateAnnotation={onCreateAnnotation}
+                              onOpenAnnotation={onOpenAnnotation}
+                              onWriteNote={onWriteNote}
+                            />
+                          ) : null}
+                        </>
                       ) : (
                         <div className="vp-ph" aria-hidden="true">
                           {i + 1}

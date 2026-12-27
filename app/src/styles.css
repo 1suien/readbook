@@ -6145,3 +6145,82 @@ code {
 .scroll-paged.is-zoomed .vp-scroller {
   overflow-x: auto;
 }
+
+/* ---- 0.4.2：PDF 可选中文字层、缩放/手势微调 ---- */
+.paged-reader .paged-page {
+  position: relative;
+  flex: none;
+}
+.paged-reader .paged-page > .page-canvas {
+  display: block;
+}
+.pdf-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  overflow: hidden;
+  line-height: 1;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.pdf-span {
+  position: absolute;
+  display: inline-block;
+  margin: 0;
+  padding: 0;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  white-space: pre;
+  line-height: 1;
+  letter-spacing: 0;
+  transform-origin: 0 0;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.pdf-layer ::selection {
+  background: rgba(226, 176, 66, 0.42);
+  color: transparent;
+}
+.pdf-layer::-moz-selection {
+  background: rgba(226, 176, 66, 0.42);
+  color: transparent;
+}
+.pdf-hl {
+  position: absolute;
+  z-index: 0;
+  border-radius: 2px;
+  pointer-events: none;
+}
+.pdf-hl.hl-amber {
+  background: var(--hl-amber);
+}
+.pdf-hl.hl-moss {
+  background: var(--hl-moss);
+}
+.pdf-hl.hl-sky {
+  background: var(--hl-sky);
+}
+.pdf-hl.hl-rose {
+  background: var(--hl-rose);
+}
+.pdf-layer-err {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--r-bar);
+  color: var(--r-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+/* 左右翻页放大时让拖拽手势优先，不启动文字选择 */
+.paged-reader:not(.scroll-paged).is-zoomed .pdf-layer {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}

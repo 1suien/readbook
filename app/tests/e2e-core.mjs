@@ -499,6 +499,38 @@ if (hasHl) {
   }
 }
 
+// 双指捏合调字号（文字书）
+{
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+  const tp = (x1, y1, x2, y2) => [{ x: x1, y: y1, id: 1 }, { x: x2, y: y2, id: 2 }]
+  const fs0 = await page.locator('.flow-content').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: tp(180, 420, 250, 420) })
+  for (let i = 1; i <= 6; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(180 - i * 10, 420, 250 + i * 10, 420) })
+    await page.waitForTimeout(30)
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.waitForTimeout(900)
+  const fs1 = await page.locator('.flow-content').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  check(fs1 > fs0, '双指捏合可放大文字书字号', `${fs0}px → ${fs1}px`)
+  // 把字号调回 18（保留翻页方式与其他偏好）
+  await waitChrome()
+  await page.locator('.reader-page .r-aa-btn').click()
+  await page.waitForSelector('.sheet', { timeout: 5000 })
+  await page.waitForTimeout(400)
+  for (let i = 0; i < 18; i++) {
+    const txt = await page.locator('.aa-size-value').innerText()
+    if (txt.includes('18 号')) break
+    await page.locator('.sheet button[aria-label="减小字号"]').click()
+    await page.waitForTimeout(120)
+  }
+  const fsBack = await page.locator('.aa-size-value').innerText()
+  check(fsBack.includes('18 号'), '捏合后可把字号调回 18 号', fsBack)
+  await closeSheet()
+  await page.waitForTimeout(500)
+}
+
 // 阅读计时（等 3 秒，随后离开时结算）
 await page.waitForTimeout(3500)
 await readerBack()

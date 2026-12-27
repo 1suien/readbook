@@ -1,10 +1,11 @@
 // 整页阅读器：PDF（pdf.js 画布）与 CBZ（图片），支持左右翻页与缩放平移
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type { CbzContent, PdfContent } from '../../types'
+import type { Annotation, CbzContent, HlColor, PdfContent } from '../../types'
 import { isAbortError, openPdf, renderPdfPage } from '../../lib/pdf'
 import { clamp } from '../../lib/util'
 import type { ReaderJump, ReaderState } from './types'
+import { PdfTextLayer } from './PdfTextLayer'
 
 export interface PagedReaderHandle {
   next(): void
@@ -18,10 +19,26 @@ export interface PagedReaderProps {
   jump: ReaderJump | null
   onState: (s: ReaderState) => void
   zoom?: number
+  annotations?: Annotation[]
+  enabled?: boolean
+  onCreateAnnotation?: (input: { chapterId: string; start: number; end: number; text: string; color: HlColor }) => void
+  onOpenAnnotation?: (a: Annotation) => void
+  onWriteNote?: (draft: { start: number; end: number; text: string; color: HlColor; note: string }, chapterId: string) => void
 }
 
 export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(function PagedReader(props, ref) {
-  const { content, initialPage, jump, onState, zoom = 1 } = props
+  const {
+    content,
+    initialPage,
+    jump,
+    onState,
+    zoom = 1,
+    annotations = [],
+    enabled = true,
+    onCreateAnnotation,
+    onOpenAnnotation,
+    onWriteNote,
+  } = props
   const kind = content.kind
   const pageCount = kind === 'pdf' ? content.pageCount : content.pages.length
   const z = clamp(zoom, 1, 3)
@@ -34,6 +51,7 @@ export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(funct
   const [retryTick, setRetryTick] = useState(0)
   const [zoomSeq, setZoomSeq] = useState(0)
   const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [pageSize, setPageSize] = useState<{ page: number; w: number; h: number } | null>(null)
 
   const boxRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -169,6 +187,7 @@ export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(funct
         scratch.height = 0
         setLoading(false)
         setErr(null)
+        setPageSize({ page, w: Math.round(cssW), h: Math.round(cssW * aspect) })
       } catch (e: any) {
         if (token !== renderTokenRef.current || ac.signal.aborted || isAbortError(e)) return
         setLoading(false)
@@ -178,6 +197,11 @@ export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(funct
     void run()
     return () => ac.abort()
   }, [doc, page, box.w, box.h, kind, retryTick, zoomSeq])
+
+  // 换页 / 换书时先撤掉文字层，等新页画好再叠上
+  useEffect(() => {
+    setPageSize(null)
+  }, [page, kind, content, retryTick])
 
   // ---- 页码越界保护 ----
   useEffect(() => {
@@ -314,12 +338,30 @@ export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(funct
           style={{ transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${z})` }}
         >
           {kind === 'pdf' ? (
-            <canvas
-              ref={canvasRef}
-              className={`page-canvas${loading ? ' is-loading' : ''}`}
-              data-testid="pdf-canvas"
-              aria-label={`第 ${page + 1} 页`}
-            />
+            <div
+              className="paged-page"
+              style={pageSize ? { width: `${pageSize.w}px`, height: `${pageSize.h}px` } : undefined}
+            >
+              <canvas
+                ref={canvasRef}
+                className={`page-canvas${loading ? ' is-loading' : ''}`}
+                data-testid="pdf-canvas"
+                aria-label={`第 ${page + 1} 页`}
+              />
+              {doc && pageSize && pageSize.page === page && onCreateAnnotation && onOpenAnnotation && onWriteNote ? (
+                <PdfTextLayer
+                  doc={doc}
+                  page={page + 1}
+                  cssW={pageSize.w}
+                  cssH={pageSize.h}
+                  annotations={annotations}
+                  enabled={enabled}
+                  onCreateAnnotation={onCreateAnnotation}
+                  onOpenAnnotation={onOpenAnnotation}
+                  onWriteNote={onWriteNote}
+                />
+              ) : null}
+            </div>
           ) : null}
           {kind === 'cbz' && currentUrl ? (
             <img

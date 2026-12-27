@@ -541,6 +541,44 @@ await page.waitForTimeout(1300)
 await shot('14c-reader-pdf-zoom', { wait: 600 })
 await page.locator('[data-testid="zoom-reset"]').click()
 await page.waitForTimeout(700)
+
+// PDF 文字层：拖选 → 工具条 → 写笔记 → 批注列表显示页码
+await page.waitForSelector('.pdf-layer .pdf-span', { timeout: 15000 })
+await page.waitForTimeout(500)
+const pickPdfSpan = await page.evaluate(() => {
+  const els = Array.from(document.querySelectorAll('.pdf-layer .pdf-span')).filter((e) => {
+    const q = e.getBoundingClientRect()
+    return q.width > 30 && q.height < 60 && q.y > 150 && q.y + q.height < 780
+  })
+  const el = els[Math.min(2, els.length - 1)]
+  if (!el) return null
+  const r = el.getBoundingClientRect()
+  return { x: r.x, y: r.y, w: r.width, h: r.height }
+})
+if (pickPdfSpan) {
+  await page.mouse.move(pickPdfSpan.x + 3, pickPdfSpan.y + pickPdfSpan.h / 2)
+  await page.mouse.down()
+  await page.mouse.move(pickPdfSpan.x + pickPdfSpan.w - 3, pickPdfSpan.y + pickPdfSpan.h / 2, { steps: 8 })
+  await page.mouse.up()
+  await page.waitForSelector('.sel-toolbar', { timeout: 5000 })
+  await page.waitForTimeout(400)
+  await shot('14d-reader-pdf-select', { wait: 300 })
+  await page.locator('.sel-toolbar .sel-note-btn').click()
+  await page.waitForSelector('.note-modal textarea', { timeout: 5000 })
+  await page.locator('.note-modal textarea').fill('把节气写成了可以翻的纸页。')
+  await page.waitForTimeout(300)
+  await shot('14e-reader-pdf-note', { wait: 300 })
+  await page.locator('.note-modal .btn-primary').click()
+  await page.waitForTimeout(900)
+  await waitChrome()
+  await page.locator('.r-bottom button[aria-label="批注与书签"]').click()
+  await page.waitForSelector('.marks-tab', { timeout: 5000 })
+  await page.waitForTimeout(650)
+  await shot('14f-reader-pdf-marks', { wait: 350 })
+  await page.locator('.sheet-head button.icon-btn').first().click()
+  await page.waitForTimeout(500)
+}
+await waitChrome()
 await readerBack()
 
 // 导入带目录的测试 PDF：左侧目录按章节标题列出，可切「按页码」

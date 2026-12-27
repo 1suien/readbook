@@ -244,3 +244,79 @@ export async function renderPdfPage(
   }
   return { width: Math.floor(viewport.width), height: Math.floor(viewport.height) }
 }
+
+// ---- 页面文字层（PDF 可选中文本用） ----
+export interface PdfTextItem {
+  str: string
+  transform: number[]
+  width: number
+  height: number
+  fontName: string
+  hasEOL: boolean
+}
+
+export interface PdfPageText {
+  width: number
+  height: number
+  transform: number[]
+  items: PdfTextItem[]
+  styles: Record<string, { fontFamily?: string; ascent?: number | null; descent?: number | null; vertical?: boolean }>
+}
+
+const pageTextCache = new WeakMap<PDFDocumentProxy, Map<number, PdfPageText>>()
+
+/** 取某一页的文字条目（带缓存，仅首次解析；用于叠在画布上的透明文字层） */
+export async function getPdfPageText(doc: PDFDocumentProxy, pageNumber: number): Promise<PdfPageText> {
+  let per = pageTextCache.get(doc)
+  if (!per) {
+    per = new Map<number, PdfPageText>()
+    pageTextCache.set(doc, per)
+  }
+  const hit = per.get(pageNumber)
+  if (hit) return hit
+  const page = await doc.getPage(pageNumber)
+  try {
+    const vp = page.getViewport({ scale: 1 })
+    const tc = await page.getTextContent()
+    const items: PdfTextItem[] = []
+    for (const raw of tc.items as any[]) {
+      if (typeof raw?.str !== 'string' || raw.str.length === 0) continue
+      const transform = Array.isArray(raw.transform) ? raw.transform.map(Number) : []
+      if (transform.length < 6) continue
+      items.push({
+        str: raw.str,
+        transform,
+        width: Number(raw.width) || 0,
+        height: Number(raw.height) || 0,
+        fontName: typeof raw.fontName === 'string' ? raw.fontName : '',
+        hasEOL: Boolean(raw.hasEOL),
+      })
+    }
+    const styles: PdfPageText['styles'] = {}
+    const rawStyles = (tc.styles || {}) as Record<string, any>
+    for (const key of Object.keys(rawStyles)) {
+      const st = rawStyles[key] || {}
+      styles[key] = {
+        fontFamily: typeof st.fontFamily === 'string' ? st.fontFamily : undefined,
+        ascent: typeof st.ascent === 'number' ? st.ascent : null,
+        descent: typeof st.descent === 'number' ? st.descent : null,
+        vertical: Boolean(st.vertical),
+      }
+    }
+    const out: PdfPageText = {
+      width: vp.width,
+      height: vp.height,
+      transform: (vp.transform || [1, 0, 0, -1, 0, vp.height]).map(Number),
+      items,
+      styles,
+    }
+    per.set(pageNumber, out)
+    return out
+  } finally {
+    try {
+      page.cleanup()
+    } catch {
+      /* ignore */
+    }
+  }
+}

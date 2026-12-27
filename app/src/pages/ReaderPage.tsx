@@ -162,8 +162,10 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
   const [zoom, setZoom] = useState(1)
   const zoomRef = useRef(zoom)
   zoomRef.current = zoom
+  const fontSizeRef = useRef(readerPrefs.fontSize)
+  fontSizeRef.current = readerPrefs.fontSize
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const pinchRef = useRef<{ d0: number; z0: number } | null>(null)
+  const pinchRef = useRef<{ d0: number; z0: number; size0: number } | null>(null)
   const lastTapRef = useRef(0)
   const [jump, setJump] = useState<ReaderJump | null>(null)
   const jumpNonceRef = useRef(0)
@@ -491,10 +493,10 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     })
   }, [])
 
-  const openNewNote = useCallback((draft: NoteDraft) => {
-    const s = stateRef.current
-    if (!s || !s.chapterId) return
-    setNoteTarget({ draft, chapterId: s.chapterId })
+  const openNewNote = useCallback((draft: NoteDraft, chapterId?: string) => {
+    const ch = chapterId || stateRef.current?.chapterId
+    if (!ch) return
+    setNoteTarget({ draft, chapterId: ch })
   }, [])
 
   const saveNote = useCallback(
@@ -712,29 +714,36 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     return () => el.removeEventListener('wheel', onWheel)
   }, [turn, content, initial, vertical])
 
-  // ---- 双指捏合缩放整页（整页 PDF / 画本） ----
+  // ---- 双指捏合：整页 PDF / 画本缩放；文字书调字号 ----
   useEffect(() => {
     const el = rootRef.current
     if (!el) return
     const isPaged = content != null && content.kind !== 'flow'
+    const isFlow = content?.kind === 'flow'
     const dist = (t: TouchList) => {
       const dx = t[0].clientX - t[1].clientX
       const dy = t[0].clientY - t[1].clientY
       return Math.hypot(dx, dy) || 1
     }
     const onStart = (e: TouchEvent) => {
-      if (!isPaged || overlayOpenRef.current) return
+      if ((!isPaged && !isFlow) || overlayOpenRef.current) return
       const t = e.target as HTMLElement | null
-      if (t && t.closest('.r-panel, .sheet-backdrop, .modal-backdrop, input, textarea, select')) return
-      if (e.touches.length === 2) pinchRef.current = { d0: dist(e.touches), z0: zoomRef.current }
+      if (t && t.closest('.r-panel, .sheet-backdrop, .modal-backdrop, input, textarea, select, .sel-toolbar')) return
+      if (e.touches.length === 2) pinchRef.current = { d0: dist(e.touches), z0: zoomRef.current, size0: fontSizeRef.current }
       else pinchRef.current = null
     }
     const onMove = (e: TouchEvent) => {
       const p = pinchRef.current
-      if (!p || e.touches.length !== 2 || !isPaged || overlayOpenRef.current) return
+      if (!p || e.touches.length !== 2 || (!isPaged && !isFlow) || overlayOpenRef.current) return
       e.preventDefault()
-      const next = clamp(Math.round(p.z0 * (dist(e.touches) / p.d0) * 100) / 100, 1, 3)
-      setZoom((prev) => (Math.abs(prev - next) < 0.01 ? prev : next))
+      const ratio = dist(e.touches) / p.d0
+      if (isPaged) {
+        const next = clamp(Math.round(p.z0 * ratio * 100) / 100, 1, 3)
+        setZoom((prev) => (Math.abs(prev - next) < 0.01 ? prev : next))
+      } else {
+        const next = clamp(Math.round(p.size0 * ratio), 14, 30)
+        if (next !== fontSizeRef.current) setReaderPrefs({ fontSize: next })
+      }
     }
     const onEnd = (e: TouchEvent) => {
       if (e.touches.length < 2) pinchRef.current = null
@@ -749,7 +758,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
       el.removeEventListener('touchend', onEnd)
       el.removeEventListener('touchcancel', onEnd)
     }
-  }, [content])
+  }, [content, initial])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -885,6 +894,11 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
   const chapterTitles: Record<string, string> = {}
   for (const ch of chapters) chapterTitles[ch.id] = ch.title
   const isFlow = content.kind === 'flow'
+  const annotationChapterTitles: Record<string, string> | undefined = isFlow
+    ? chapterTitles
+    : content.kind === 'pdf'
+      ? Object.fromEntries(Array.from({ length: totalPages }, (_, i) => [`p${i + 1}`, `第 ${i + 1} 页`]))
+      : undefined
   const verticalFlow = isFlow && vertical
   const verticalPaged = !isFlow && vertical
   const canSearch = isFlow || (content.kind === 'pdf' && (content.textPages?.length || 0) > 0)
@@ -955,6 +969,11 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
             jump={jump}
             onState={handleState}
             zoom={zoom}
+            annotations={annotations}
+            enabled={!overlayOpen}
+            onCreateAnnotation={createHighlight}
+            onOpenAnnotation={openAnnotation}
+            onWriteNote={openNewNote}
           />
         ) : (
           <PagedReader
@@ -964,6 +983,11 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
             jump={jump}
             onState={handleState}
             zoom={zoom}
+            annotations={annotations}
+            enabled={!overlayOpen}
+            onCreateAnnotation={createHighlight}
+            onOpenAnnotation={openAnnotation}
+            onWriteNote={openNewNote}
           />
         )}
       </div>
@@ -1081,7 +1105,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
           onClick={() => openSheet('marks')}
         >
           <Icon name="bookmark" size={19} />
-          <span>{isFlow ? '批注与书签' : '书签'}</span>
+          <span>{isFlow || content.kind === 'pdf' ? '批注与书签' : '书签'}</span>
         </button>
         <div className="r-page-indicator" aria-live="polite" data-testid="page-indicator">
           {indicatorText}
@@ -1188,12 +1212,19 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
 
       {sheet === 'marks' ? (
         <MarksSheet
-          allowAnnotations={isFlow}
+          allowAnnotations={isFlow || content.kind === 'pdf'}
           annotations={annotations}
           bookmarks={bookmarks}
-          chapterTitles={isFlow ? chapterTitles : undefined}
+          chapterTitles={annotationChapterTitles}
           onAddBookmark={addBookmarkHere}
-          onJumpAnnotation={(a) => doJump({ chapterId: a.chapterId, offset: a.start })}
+          onJumpAnnotation={(a) => {
+            if (isFlow) {
+              doJump({ chapterId: a.chapterId, offset: a.start })
+              return
+            }
+            const m = /^p(\d+)$/.exec(a.chapterId || '')
+            doJump({ page: clamp(m ? Number(m[1]) - 1 : 0, 0, Math.max(0, totalPages - 1)) })
+          }}
           onEditAnnotation={openAnnotation}
           onDeleteAnnotation={(a) => {
             void removeAnnotation(a.id)

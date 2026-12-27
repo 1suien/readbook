@@ -312,6 +312,60 @@ check((await page.locator('.r-bottom button[aria-label="逐句聚焦"]').count()
 check((await page.locator('.r-bottom button[aria-label="批注与书签"]').count()) === 1, 'PDF 底栏有书签')
 await page.screenshot({ path: path.join(SHOTS, '01-pdf-page1.png') })
 
+// 0.4.2：PDF 文字层可划选、划线进批注列表；双指捏合放大
+await page.waitForSelector('.pdf-layer .pdf-span', { timeout: 15000 })
+const pdfSpans = await page.locator('.pdf-layer .pdf-span').count()
+check(pdfSpans > 40, 'PDF 页面叠有可选中文字层', `spans=${pdfSpans}`)
+const pickSpan = await page.evaluate(() => {
+  const els = Array.from(document.querySelectorAll('.pdf-layer .pdf-span')).filter((e) => {
+    const q = e.getBoundingClientRect()
+    return q.width > 30 && q.height < 60 && q.y > 150 && q.y + q.height < 780
+  })
+  const el = els[Math.min(2, els.length - 1)]
+  if (!el) return null
+  const r = el.getBoundingClientRect()
+  return { text: el.textContent || '', x: r.x, y: r.y, w: r.width, h: r.height }
+})
+check(Boolean(pickSpan), 'PDF 文字层有可选中的文本行', JSON.stringify(pickSpan))
+if (pickSpan) {
+  await page.mouse.move(pickSpan.x + 3, pickSpan.y + pickSpan.h / 2)
+  await page.mouse.down()
+  await page.mouse.move(pickSpan.x + pickSpan.w - 3, pickSpan.y + pickSpan.h / 2, { steps: 8 })
+  await page.mouse.up()
+  await page.waitForTimeout(500)
+  const selText = (await page.evaluate(() => window.getSelection()?.toString() || '')).trim()
+  check(selText.length > 0 && (await page.locator('.sel-toolbar').count()) === 1, 'PDF 拖选文字后出现划线工具条', selText)
+  await page.locator('.sel-toolbar .hl-dot').first().click()
+  await page.waitForTimeout(800)
+  check((await page.locator('.pdf-hl').count()) >= 1, 'PDF 划选后可生成高亮')
+  await openSheetByLabel('批注与书签')
+  await page.waitForTimeout(500)
+  const pdfMarkMeta = await page.locator('.sheet .mark-meta .mark-chapter').allInnerTexts()
+  check(pdfMarkMeta.some((t) => t.includes('第 1 页')), 'PDF 批注在列表中显示页码', JSON.stringify(pdfMarkMeta))
+  // 删除这条 PDF 划线（后续备份/恢复用例按总计 2 条划线断言）
+  await page.locator('.sheet button[aria-label="删除划线"]').first().click()
+  await page.waitForTimeout(900)
+  check((await page.locator('.sheet .mark-item').count()) === 0, 'PDF 批注可删除')
+  await closeSheet()
+  await page.waitForTimeout(400)
+}
+// 双指捏合（CDP 触摸）：PDF 放大
+const cdpPinch = await page.context().newCDPSession(page)
+await cdpPinch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+const tp2 = (x1, y1, x2, y2) => [{ x: x1, y: y1, id: 1 }, { x: x2, y: y2, id: 2 }]
+await cdpPinch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: tp2(140, 430, 260, 430) })
+for (let i = 1; i <= 6; i++) {
+  await cdpPinch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp2(140 - i * 14, 430, 260 + i * 14, 430) })
+  await page.waitForTimeout(30)
+}
+await cdpPinch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+await page.waitForTimeout(900)
+const zPinched = await page.locator('[data-testid="zoom-value"]').innerText()
+check(parseInt(zPinched, 10) > 100, '双指捏合可放大 PDF 页面', zPinched)
+await page.locator('[data-testid="zoom-reset"]').click()
+await page.waitForTimeout(900)
+check((await page.locator('[data-testid="zoom-value"]').innerText()).includes('100%'), '双指放大后可一键回到 100%')
+
 // 上下滑动：滚到第 3 页位置，页码跟随
 await page.evaluate(() => {
   const s = document.querySelector('.vp-scroller')

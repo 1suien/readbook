@@ -39,6 +39,10 @@ function jumpUrl(book: BookRow, item: Item): string {
     return `/read/${book.id}?c=${encodeURIComponent(bm.chapterId)}&at=${bm.offset}`
   }
   const a = item.data
+  if (isPaged(book)) {
+    const m = /^p(\d+)$/.exec(a.chapterId || '')
+    return `/read/${book.id}?page=${m ? Math.max(0, Number(m[1]) - 1) : 0}`
+  }
   return `/read/${book.id}?c=${encodeURIComponent(a.chapterId)}&at=${a.start}`
 }
 
