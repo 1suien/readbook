@@ -1,12 +1,11 @@
 // 书架首页：文字标签（书架/笔记/伴读）+ 图标工具栏 + 纯封面墙
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { navigate, useDbData } from '../hooks'
-import { getAllAnnotations, getAllBookmarks, getBooks, getDaily } from '../lib/db'
-import { computeStats } from '../lib/stats'
+import { getBooks } from '../lib/db'
 import { ensureSeeded, useSeeding } from '../lib/seeds'
 import { importFileList, pickFiles, type ImportFailure } from '../lib/pick'
 import { toast } from '../lib/toast'
-import { formatDate, formatDuration } from '../lib/util'
+import { formatDate } from '../lib/util'
 import { STATUS_LABEL, percentOf } from '../lib/labels'
 import type { BookRow } from '../types'
 import { Cover } from '../components/Cover'
@@ -30,10 +29,7 @@ interface ImportProgressState {
 
 export function LibraryPage() {
   const seeding = useSeeding()
-  const { data, loading } = useDbData(async () => {
-    const [books, daily, annotations, bookmarks] = await Promise.all([getBooks(), getDaily(), getAllAnnotations(), getAllBookmarks()])
-    return { books, daily, annotations, bookmarks }
-  }, [])
+  const { data, loading } = useDbData(async () => await getBooks(), [])
   const [query, setQuery] = useState('')
   const [showSearch, setShowSearch] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -42,11 +38,7 @@ export function LibraryPage() {
   const [diag, setDiag] = useState<string | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
 
-  const books = data?.books || []
-  const stats = useMemo(
-    () => (data ? computeStats(data.books, data.daily, data.annotations, data.bookmarks) : null),
-    [data],
-  )
+  const books = data || []
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -120,13 +112,6 @@ export function LibraryPage() {
     else toast('示例书都在书架上', 'info')
   }
 
-  const todayLine =
-    stats && stats.todaySeconds > 0
-      ? `今天读了 ${formatDuration(stats.todaySeconds)}${stats.streak > 0 ? ` · 连续 ${stats.streak} 天` : ''}`
-      : stats && stats.streak > 0
-        ? `连续阅读 ${stats.streak} 天`
-        : '读进去，记得住。'
-
   if (loading && !data) {
     return (
       <div className="page shelf-page home-page">
@@ -174,16 +159,6 @@ export function LibraryPage() {
               disabled={Boolean(progress)}
             >
               <Icon name="plus" size={22} />
-            </button>
-            <button
-              type="button"
-              className="home-act"
-              aria-label="阅读统计"
-              title="阅读统计"
-              data-testid="home-stats"
-              onClick={() => navigate('/stats')}
-            >
-              <Icon name="stats" size={20} />
             </button>
             <button
               type="button"
@@ -326,7 +301,7 @@ export function LibraryPage() {
       <p className="shelf-foot">
         <span>{formatDate(Date.now())}</span>
         <span className="sub-dot">·</span>
-        <span>{todayLine}</span>
+        <span>读进去，记得住。</span>
         {pendingCount > 0 ? (
           <>
             <span className="sub-dot">·</span>

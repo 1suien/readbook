@@ -1,5 +1,5 @@
 // 界面用到的中文标签与展示小工具
-import type { BookRow, Bookmark, HlColor, ReaderFont, ReaderMargin, ReadingStatus, ReaderTheme } from '../types'
+import type { BookRow, Bookmark, HlColor, ReaderFlip, ReaderFont, ReaderMargin, ReadingStatus, ReaderTheme } from '../types'
 
 export const STATUS_LABEL: Record<ReadingStatus, string> = {
   want: '想读',
@@ -27,6 +27,11 @@ export const THEME_OPTIONS: { value: ReaderTheme; label: string; dot: string; bg
   { value: 'green', label: '护眼', dot: '#dde7d5', bg: '#dde7d5', fg: '#2c352c' },
   { value: 'night', label: '夜墨', dot: '#1f2126', bg: '#1f2126', fg: '#cfccc4' },
   { value: 'paper', label: '羊皮', dot: '#f3e8d2', bg: '#f3e8d2', fg: '#332e24' },
+]
+
+export const FLIP_OPTIONS: { value: ReaderFlip; label: string }[] = [
+  { value: 'vertical', label: '上下滑动' },
+  { value: 'horizontal', label: '左右翻页' },
 ]
 
 export const FONT_OPTIONS: { value: ReaderFont; label: string }[] = [

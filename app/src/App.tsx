@@ -11,11 +11,10 @@ import { BookDetailPage } from './pages/BookDetailPage'
 import { ReaderPage } from './pages/ReaderPage'
 import { NotesPage } from './pages/NotesPage'
 import { MemoryPage } from './pages/MemoryPage'
-import { StatsPage } from './pages/StatsPage'
 import { SettingsPage } from './pages/SettingsPage'
 
 interface NavItem {
-  page: 'library' | 'notes' | 'memory' | 'stats' | 'settings'
+  page: 'library' | 'notes' | 'memory' | 'settings'
   to: string
   label: string
   icon: IconName
@@ -25,7 +24,6 @@ const NAV: NavItem[] = [
   { page: 'library', to: '/shelf', label: '书架', icon: 'shelf' },
   { page: 'notes', to: '/notes', label: '笔记', icon: 'note' },
   { page: 'memory', to: '/memory', label: '伴读', icon: 'memory' },
-  { page: 'stats', to: '/stats', label: '统计', icon: 'stats' },
   { page: 'settings', to: '/settings', label: '我的', icon: 'user' },
 ]
 
@@ -80,7 +78,7 @@ export default function App() {
         navigate('/shelf')
         return
       }
-      if (route.page === 'notes' || route.page === 'memory' || route.page === 'stats' || route.page === 'settings' || route.page === 'unknown') {
+      if (route.page === 'notes' || route.page === 'memory' || route.page === 'settings' || route.page === 'unknown') {
         navigate('/shelf')
         return
       }
@@ -120,9 +118,6 @@ export default function App() {
       break
     case 'memory':
       page = <MemoryPage bookId={route.id} />
-      break
-    case 'stats':
-      page = <StatsPage />
       break
     case 'settings':
       page = <SettingsPage />

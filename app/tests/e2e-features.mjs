@@ -189,6 +189,18 @@ async function readerBack() {
   await page.waitForTimeout(900)
 }
 
+// 默认是上下滑动；需要测试左右翻页 / 逐句聚焦 / 划词时，用 Aa 切到左右翻页
+async function toHorizontal() {
+  await openSheetByLabel('阅读设置')
+  const h = page.locator('[data-testid="flip-horizontal"]')
+  if ((await h.count()) && !(await h.evaluate((el) => el.classList.contains('is-on')))) {
+    await h.click()
+    await page.waitForTimeout(800)
+  }
+  await closeSheet()
+  await page.waitForTimeout(500)
+}
+
 const stageClick = async (x, y = 430) => {
   await page.mouse.click(x, y)
   await page.waitForTimeout(650)
@@ -279,19 +291,54 @@ await page.waitForFunction(
   { timeout: 15000 },
 ).catch(() => {})
 check((await page.locator('.reader-page.kind-pdf').count()) === 1, 'PDF 阅读器打开')
+check(
+  (await page.locator('.reader-page[data-flip="vertical"]').count()) === 1 && (await page.locator('[data-testid="vertical-paged-reader"]').count()) === 1,
+  'PDF 默认上下滑动（竖向连续整页）',
+)
 check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 1 / 6 页'), 'PDF 页码为第 1 / 6 页')
 check((await page.locator('.r-top button[aria-label="目录"]').count()) === 1, 'PDF 顶栏有目录')
+const pdfTocBox = await page.locator('[data-testid="reader-toc-button"]').boundingBox()
+const pdfHeadBox = await page.locator('.r-heading').boundingBox()
+check(
+  Boolean(pdfTocBox && pdfHeadBox && pdfTocBox.x + pdfTocBox.width <= pdfHeadBox.x + 2 && pdfTocBox.x < 90),
+  'PDF 目录开关在顶栏左侧',
+  JSON.stringify({ toc: pdfTocBox && Math.round(pdfTocBox.x), head: pdfHeadBox && Math.round(pdfHeadBox.x) }),
+)
 check((await page.locator('.r-top button[aria-label="全文搜索"]').count()) === 1, 'PDF 顶栏有全文搜索')
-check((await page.locator('.r-top button[aria-label="阅读设置"]').count()) === 0, 'PDF 顶栏无阅读设置（Aa）')
+check((await page.locator('.r-top button[aria-label="阅读设置"]').count()) === 1, 'PDF 顶栏有阅读设置（Aa）')
 check((await page.locator('.r-bottom button[aria-label="逐句聚焦"]').count()) === 0, 'PDF 底栏无逐句聚焦')
 check((await page.locator('.r-bottom button[aria-label="批注与书签"]').count()) === 1, 'PDF 底栏有书签')
 await page.screenshot({ path: path.join(SHOTS, '01-pdf-page1.png') })
 
-// 点右侧翻页
+// 上下滑动：滚到第 3 页位置，页码跟随
+await page.evaluate(() => {
+  const s = document.querySelector('.vp-scroller')
+  const el = document.querySelector('.vp-page[data-page="2"]')
+  if (s && el) s.scrollTop = el.offsetTop - 12
+})
+await page.waitForTimeout(1100)
+const pdfInd2 = await page.locator('[data-testid="page-indicator"]').innerText()
+check(pdfInd2.includes('第 3 / 6 页'), '上下滑动后 PDF 页码跟随', pdfInd2)
+// 上下滑动模式点内容区只收工具栏、不翻页
+await stageClick(330)
+check((await page.locator('.reader-page.chrome-hidden').count()) === 1, '上下滑动时点内容区收起工具栏')
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 3 / 6 页'), '上下滑动时点两侧不翻页')
+
+// 切到左右翻页
+await openSheetByLabel('阅读设置')
+check((await page.locator('[data-testid="flip-horizontal"]').count()) === 1, 'PDF 阅读设置含翻页方式')
+await page.locator('[data-testid="flip-horizontal"]').click()
+await page.waitForTimeout(900)
+await closeSheet()
+await page.waitForSelector('.paged-reader', { timeout: 10000 })
+await page.waitForTimeout(1000)
+check((await page.locator('.reader-page[data-flip="horizontal"]').count()) === 1, 'PDF 可切换为左右翻页')
+const pdfInd3 = await page.locator('[data-testid="page-indicator"]').innerText()
+check(pdfInd3.includes('第 3 / 6 页'), '切换翻页方式后仍停在当前页', pdfInd3)
 await stageClick(330)
 await page.waitForTimeout(900)
-const pdfInd2 = await page.locator('[data-testid="page-indicator"]').innerText()
-check(pdfInd2.includes('第 2 / 6 页'), '点右侧翻到 PDF 第 2 页', pdfInd2)
+const pdfInd4 = await page.locator('[data-testid="page-indicator"]').innerText()
+check(pdfInd4.includes('第 4 / 6 页'), '左右翻页时点右侧翻到下一页', pdfInd4)
 
 // 目录页码跳转
 await openReaderPanel('toc')
@@ -300,7 +347,7 @@ check(cells === 6, '页码侧栏列出 6 页', `cells=${cells}`)
 await page.locator('[data-testid="reader-panel"] .page-cell').nth(3).click()
 await page.waitForTimeout(1200)
 check((await page.locator('[data-testid="reader-panel"]').count()) === 0, '选页后侧栏关闭（手机）')
-check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 4 / 6 页'), '跳到 PDF 第 4 页')
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 4 / 6 页'), '页码目录跳到 PDF 第 4 页')
 await page.screenshot({ path: path.join(SHOTS, '02-pdf-page4.png') })
 
 // PDF 全文搜索
@@ -353,14 +400,37 @@ const cbzSize = await page.evaluate(() => {
   return img ? { w: img.naturalWidth, h: img.naturalHeight } : null
 })
 check(Boolean(cbzSize && cbzSize.w > 800), 'CBZ 画页图片已渲染', JSON.stringify(cbzSize))
+check((await page.locator('.reader-page[data-flip="horizontal"]').count()) === 1, 'CBZ 继承当前翻页偏好（左右翻页）')
 check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 1 / 7 页'), 'CBZ 页码第 1 / 7 页')
 check((await page.locator('.r-top button[aria-label="目录"]').count()) === 1, 'CBZ 顶栏有目录')
 check((await page.locator('.r-top button[aria-label="全文搜索"]').count()) === 0, 'CBZ 顶栏无全文搜索')
-check((await page.locator('.r-top button[aria-label="阅读设置"]').count()) === 0, 'CBZ 顶栏无 Aa')
+check((await page.locator('.r-top button[aria-label="阅读设置"]').count()) === 1, 'CBZ 顶栏有 Aa')
 await page.screenshot({ path: path.join(SHOTS, '04-cbz-page1.png') })
+// 切到上下滑动
+await openSheetByLabel('阅读设置')
+await page.locator('[data-testid="flip-vertical"]').click()
+await page.waitForTimeout(900)
+await closeSheet()
+await page.waitForSelector('[data-testid="vertical-paged-reader"]', { timeout: 10000 })
+await page.waitForTimeout(1000)
+check((await page.locator('.reader-page[data-flip="vertical"]').count()) === 1, 'CBZ 可切换为上下滑动')
+// 上下滑动到第 3 页
+await page.evaluate(() => {
+  const s = document.querySelector('.vp-scroller')
+  const el = document.querySelector('.vp-page[data-page="2"]')
+  if (s && el) s.scrollTop = el.offsetTop - 12
+})
+await page.waitForTimeout(1200)
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 3 / 7 页'), 'CBZ 上下滑动后页码跟随')
+// 切回左右翻页
+await toHorizontal()
+await page.waitForSelector('.paged-reader', { timeout: 10000 })
+await page.waitForTimeout(1100)
+check((await page.locator('.reader-page[data-flip="horizontal"]').count()) === 1, 'CBZ 可切回左右翻页')
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 3 / 7 页'), 'CBZ 切换翻页方式后仍停在当前页')
 await stageClick(330)
 await page.waitForTimeout(1000)
-check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 2 / 7 页'), 'CBZ 点右侧翻到第 2 页')
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 4 / 7 页'), 'CBZ 翻页后页码前进一页')
 await openReaderPanel('toc')
 await page.locator('[data-testid="reader-panel"] .page-cell').nth(4).click()
 await page.waitForTimeout(1200)
@@ -377,7 +447,11 @@ console.log('\n[4] EPUB 阅读（The Gift of the Magi）')
 await openBook('The Gift of the Magi')
 check((await page.locator('.pill-format').innerText()).includes('EPUB'), '详情格式为 EPUB')
 await startReading()
-await page.waitForSelector('.flow-content', { timeout: 12000 })
+await page.waitForSelector('[data-testid="vertical-reader"], .flow-content', { timeout: 12000 })
+if (await page.locator('[data-testid="vertical-reader"]').count()) {
+  await toHorizontal()
+  await page.waitForSelector('.flow-content', { timeout: 12000 })
+}
 await page.waitForTimeout(600)
 await openReaderPanel('toc')
 const tocText = await page.locator('[data-testid="reader-panel"] .toc-list').innerText()
@@ -395,7 +469,11 @@ console.log('\n[5] FB2 与 MD 阅读')
 await openBook('古文三篇')
 check((await page.locator('.pill-format').innerText()).includes('FB2'), '详情格式为 FB2')
 await startReading()
-await page.waitForSelector('.flow-content', { timeout: 12000 })
+await page.waitForSelector('[data-testid="vertical-reader"], .flow-content', { timeout: 12000 })
+if (await page.locator('[data-testid="vertical-reader"]').count()) {
+  await toHorizontal()
+  await page.waitForSelector('.flow-content', { timeout: 12000 })
+}
 await openReaderPanel('toc')
 const fb2Toc = await page.locator('[data-testid="reader-panel"] .toc-list').innerText()
 check(fb2Toc.includes('桃花源记') && fb2Toc.includes('陋室铭'), 'FB2 目录含桃花源记、陋室铭')
@@ -408,7 +486,11 @@ await readerBack()
 await openBook('readbook 手册')
 check(/MD|Markdown/.test(await page.locator('.pill-format').innerText()), '详情格式为 Markdown')
 await startReading()
-await page.waitForSelector('.flow-content', { timeout: 12000 })
+await page.waitForSelector('[data-testid="vertical-reader"], .flow-content', { timeout: 12000 })
+if (await page.locator('[data-testid="vertical-reader"]').count()) {
+  await toHorizontal()
+  await page.waitForSelector('.flow-content', { timeout: 12000 })
+}
 await openReaderPanel('toc')
 await page.locator('[data-testid="reader-panel"] .toc-item', { hasText: '阅读记忆' }).first().click()
 await page.waitForTimeout(1200)
@@ -434,7 +516,11 @@ await page.waitForTimeout(600)
 const slowPre = (await dbRows('books')).find((b) => b.title === '慢读记')
 check(Boolean(slowPre && slowPre.status === 'reading' && slowPre.rating === 3 && slowPre.tags.includes('重读')), '慢读记状态/评分/标签已写入', JSON.stringify(slowPre && { s: slowPre.status, r: slowPre.rating, t: slowPre.tags }))
 await startReading()
-await page.waitForSelector('.flow-content', { timeout: 12000 })
+await page.waitForSelector('[data-testid="vertical-reader"], .flow-content', { timeout: 12000 })
+if (await page.locator('[data-testid="vertical-reader"]').count()) {
+  await toHorizontal()
+  await page.waitForSelector('.flow-content', { timeout: 12000 })
+}
 await page.waitForTimeout(900)
 const sel = await selectInReader(10, 0)
 check(sel === 'ok', '慢读记选区工具条出现', sel)
@@ -576,7 +662,7 @@ try {
   check(Array.isArray(backupJson.annotations) && backupJson.annotations.length === 2, '备份含 2 条划线/笔记', `anns=${backupJson.annotations?.length}`)
   check(Array.isArray(backupJson.bookmarks) && backupJson.bookmarks.length === 3, '备份含 3 个书签', `bms=${backupJson.bookmarks?.length}`)
   check(Array.isArray(backupJson.chat) && backupJson.chat.length >= 4, '备份含记忆对话', `chat=${backupJson.chat?.length}`)
-  check(Array.isArray(backupJson.daily) && backupJson.daily.length >= 1, '备份含阅读统计')
+  check(Array.isArray(backupJson.daily) && backupJson.daily.length >= 1, '备份仍保留每日阅读记录（兼容旧版本数据）')
   check(backupJson.books.some((b) => b.cover), '备份文件含封面')
   check(!rawBackup.includes('sk-test-123'), '备份不含 AI 密钥')
   check(!rawBackup.includes('"blocks"') && !rawBackup.includes('"textPages"') && rawBackup.length < 900000, '备份不含书籍正文与原始文件', `len=${rawBackup.length}`)
@@ -653,7 +739,11 @@ await page.screenshot({ path: path.join(SHOTS, '15-after-restore.png') })
 // 恢复后仍可阅读、划线仍锚定
 await openBook('慢读记')
 await startReading()
-await page.waitForSelector('.flow-content', { timeout: 12000 })
+await page.waitForSelector('[data-testid="vertical-reader"], .flow-content', { timeout: 12000 })
+if (await page.locator('[data-testid="vertical-reader"]').count()) {
+  await toHorizontal()
+  await page.waitForSelector('.flow-content', { timeout: 12000 })
+}
 await page.waitForTimeout(1200)
 check((await page.locator('.flow-content [data-ann]').count()) >= 1, '恢复后划线重新锚定在正文中')
 const markItems = await page.locator('.flow-content [data-ann]').count()
@@ -694,14 +784,43 @@ const cardsPerRow = await dpage.evaluate(() => {
 })
 check(cardsPerRow >= 6, '桌面首页封面墙单行铺开（6 本示例一排）', `perRow=${cardsPerRow}`)
 const homeActCount = await dpage.locator('.home-actions .home-act').count()
-check(homeActCount === 5 && (await dpage.locator('[data-testid="home-filter"]').count()) === 0, '首页顶栏为 5 个图标（已移除筛选/排序）', `acts=${homeActCount}`)
+check(
+  homeActCount === 4 &&
+    (await dpage.locator('[data-testid="home-filter"]').count()) === 0 &&
+    (await dpage.locator('[data-testid="home-stats"]').count()) === 0,
+  '首页顶栏为 4 个图标（已移除筛选/排序与统计）',
+  `acts=${homeActCount}`,
+)
 await dpage.screenshot({ path: path.join(SHOTS, '16-desktop-shelf.png') })
 await dpage.locator('.book-card', { hasText: '慢读记' }).first().click()
 await dpage.waitForSelector('.detail-title', { timeout: 10000 })
 await dpage.waitForTimeout(600)
 await dpage.locator('[data-testid="start-reading"]').click()
+await dpage.waitForSelector('[data-testid="vertical-reader"]', { timeout: 12000 })
+await dpage.waitForTimeout(1100)
+const dVSub = await dpage.locator('.r-sub').innerText()
+check(dVSub.includes('第一章') && /%/.test(dVSub), '桌面默认上下滑动阅读（顶栏章名 + 百分比）', dVSub)
+const dVToc = await dpage.locator('[data-testid="reader-toc-button"]').boundingBox()
+const dVHead = await dpage.locator('.r-heading').boundingBox()
+check(
+  Boolean(dVToc && dVHead && dVToc.x + dVToc.width <= dVHead.x + 2 && dVToc.x < 100),
+  '桌面目录开关也在顶栏左侧',
+  JSON.stringify({ toc: dVToc && Math.round(dVToc.x), head: dVHead && Math.round(dVHead.x) }),
+)
+await dpage.locator('.v-reader').evaluate((el) => el.scrollTo(0, 1200))
+await dpage.waitForTimeout(1000)
+const dVInd = await dpage.locator('[data-testid="page-indicator"]').innerText()
+check(dVInd.includes('第 2 / 5 章'), '桌面上下滑动跨章更新进度', dVInd)
+// 切回左右翻页，继续键盘/滚轮/双栏停靠测试
+await dpage.locator('.r-aa-btn').click()
+await dpage.waitForSelector('.sheet', { timeout: 5000 })
+await dpage.waitForTimeout(300)
+await dpage.locator('[data-testid="flip-horizontal"]').click()
+await dpage.waitForTimeout(900)
+await dpage.locator('.sheet .sheet-head button.icon-btn').first().click()
 await dpage.waitForSelector('.flow-content', { timeout: 12000 })
 await dpage.waitForTimeout(1200)
+check((await dpage.locator('.r-ch-title').innerText()).includes('第二章'), '桌面切换翻页方式后仍停在当前章（第二章）')
 const dInd1 = await dpage.locator('[data-testid="page-indicator"]').innerText()
 await dpage.keyboard.press('ArrowRight')
 await dpage.waitForTimeout(700)
@@ -785,18 +904,18 @@ async function topInfo(hash, sel) {
 }
 const notesTop = await topInfo('#/notes', '.notes-page')
 check(notesTop.nav === 'none' && notesTop.top === 'grid', '桌面笔记页去掉左侧栏，使用顶栏式布局', JSON.stringify(notesTop))
-check(Math.abs(notesTop.tabsCenter - 640) <= 40 && notesTop.actions === 'flex', '桌面笔记页顶栏标签居中、右侧有统计/我的入口', JSON.stringify(notesTop))
+check(Math.abs(notesTop.tabsCenter - 640) <= 40 && notesTop.actions === 'flex', '桌面笔记页顶栏标签居中、右侧有“我的”入口', JSON.stringify(notesTop))
 const memTop = await topInfo('#/memory', '.memory-page')
 check(memTop.nav === 'none' && memTop.top === 'grid', '桌面伴读页去掉左侧栏，使用顶栏式布局', JSON.stringify(memTop))
-check(Math.abs(memTop.tabsCenter - 640) <= 40 && memTop.actions === 'flex', '桌面伴读页顶栏标签居中、右侧有统计/我的入口', JSON.stringify(memTop))
-const statsTop = await topInfo('#/stats', '.stats-hero')
-check(statsTop.nav === 'none' && statsTop.top === 'grid', '桌面统计页去掉左侧栏，使用顶栏', JSON.stringify(statsTop))
-const statsActive = await dpage.locator('.page-top [data-testid="top-stats"]').evaluate((el) => el.classList.contains('is-on'))
-check(statsActive, '桌面统计页顶栏的“统计”图标处于选中态')
-const statsHeroBox = await dpage.locator('.stats-hero').boundingBox()
-check(Boolean(statsHeroBox && statsHeroBox.width >= 900), '桌面统计内容全幅铺开', JSON.stringify(statsHeroBox))
+check(Math.abs(memTop.tabsCenter - 640) <= 40 && memTop.actions === 'flex', '桌面伴读页顶栏标签居中、右侧有“我的”入口', JSON.stringify(memTop))
+await dpage.goto(BASE + '#/stats', { waitUntil: 'domcontentloaded' })
+await dpage.waitForTimeout(900)
+check((await dpage.locator('.stats-page').count()) === 0 && (await dpage.locator('.stats-hero').count()) === 0, '桌面端阅读统计页已移除')
 const setTop = await topInfo('#/settings', '.settings-stack')
 check(setTop.nav === 'none' && setTop.top === 'grid', '桌面我的页去掉左侧栏，使用顶栏', JSON.stringify(setTop))
+const setActive = await dpage.locator('.page-top [data-testid="top-settings"]').evaluate((el) => el.classList.contains('is-on'))
+check(setActive, '桌面我的页顶栏的“我的”图标处于选中态')
+check((await dpage.locator('.page-top [data-testid="top-stats"]').count()) === 0, '顶栏快捷入口已无统计')
 const stackBox = await dpage.locator('.settings-stack').boundingBox()
 check(Boolean(stackBox && Math.abs(stackBox.x + stackBox.width / 2 - 640) <= 60), '桌面我的页内容列在全幅下居中', JSON.stringify(stackBox))
 check(dErrors.length === 0, '桌面端无控制台报错', dErrors.slice(0, 2).join(' | '))

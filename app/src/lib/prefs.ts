@@ -11,6 +11,7 @@ const defaultReader: ReaderPrefs = {
   lineHeight: 1.85,
   margin: 'normal',
   sentenceFocus: false,
+  flip: 'vertical',
 }
 
 const defaultPrefs: Prefs = {

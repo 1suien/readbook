@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { subscribeDb } from './lib/events'
 
 export interface AppRoute {
-  page: 'library' | 'book' | 'read' | 'notes' | 'memory' | 'stats' | 'settings' | 'unknown'
+  page: 'library' | 'book' | 'read' | 'notes' | 'memory' | 'settings' | 'unknown'
   id?: string
   query: URLSearchParams
   raw: string
@@ -27,7 +27,6 @@ export function parseHash(hash: string): AppRoute {
   if (head === 'read' && seg[1]) return { page: 'read', id: seg[1], query, raw }
   if (head === 'notes') return { page: 'notes', query, raw }
   if (head === 'memory') return { page: 'memory', id: seg[1], query, raw }
-  if (head === 'stats') return { page: 'stats', query, raw }
   if (head === 'settings') return { page: 'settings', query, raw }
   return { page: 'unknown', query, raw }
 }

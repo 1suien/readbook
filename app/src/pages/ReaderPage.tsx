@@ -16,14 +16,17 @@ import {
   saveProgress,
   updateAnnotation,
 } from '../lib/db'
-import type { Annotation, BookContent, Bookmark, BookProgress, Citation, HlColor } from '../types'
+import type { Annotation, BookContent, Bookmark, BookProgress, Citation, HlColor, PdfOutlineItem, ReaderFlip } from '../types'
 import { FlowReader, type FlowReaderHandle } from '../components/reader/FlowReader'
 import { PagedReader, type PagedReaderHandle } from '../components/reader/PagedReader'
+import { ScrollPagedReader } from '../components/reader/ScrollPagedReader'
+import { VerticalReader, type VerticalReaderHandle } from '../components/reader/VerticalReader'
 import { NoteEditor, type NoteDraft } from '../components/reader/NoteEditor'
 import { AaSheet, FlowSearchSheet, MarksSheet, PdfSearchSheet } from '../components/reader/Sheets'
 import { ReaderPanel, type PanelKind } from '../components/reader/ReaderPanel'
 import type { ReaderJump, ReaderState } from '../components/reader/types'
 import { Icon } from '../components/Icons'
+import { extractPdfOutline } from '../lib/pdf'
 import { toast } from '../lib/toast'
 import { clamp } from '../lib/util'
 
@@ -57,6 +60,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
   const queryRef = useRef(query)
   const allPrefs = usePrefs()
   const readerPrefs = allPrefs.reader
+  const vertical = readerPrefs.flip === 'vertical'
 
   // ---- 轻量数据（书、批注、书签）：随 DB 变化刷新 ----
   const { data: meta } = useDbData(
@@ -145,6 +149,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
 
   // ---- 阅读状态 / 界面 chrome ----
   const flowRef = useRef<FlowReaderHandle | null>(null)
+  const verticalRef = useRef<VerticalReaderHandle | null>(null)
   const pagedRef = useRef<PagedReaderHandle | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
   const stateRef = useRef<ReaderState | null>(null)
@@ -157,6 +162,10 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
   const [tocOpen, setTocOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const [lastPanel, setLastPanel] = useState<PanelKind | null>(null)
+  const [outline, setOutline] = useState<PdfOutlineItem[] | null>(null)
+  const [outlineLoading, setOutlineLoading] = useState(false)
+  const outlineTriedRef = useRef(false)
+  const outlineTokenRef = useRef(0)
   const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches)
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 1024px)')
@@ -165,6 +174,40 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     return () => mq.removeEventListener('change', onChange)
   }, [])
   const overlayOpen = sheet !== null || noteTarget !== null || ((tocOpen || aiOpen) && !wide)
+
+  // ---- PDF 目录标题：优先用导入时存下的；老书第一次打开目录时按需提取 ----
+  useEffect(() => {
+    outlineTokenRef.current += 1
+    outlineTriedRef.current = false
+    setOutlineLoading(false)
+    if (content?.kind === 'pdf' && content.outline && content.outline.length > 0) {
+      setOutline(content.outline)
+      outlineTriedRef.current = true
+    } else {
+      setOutline(null)
+    }
+  }, [content])
+
+  useEffect(() => {
+    if (content?.kind !== 'pdf') return
+    if (content.outline && content.outline.length > 0) return
+    if (!tocOpen || outlineTriedRef.current) return
+    outlineTriedRef.current = true
+    const token = ++outlineTokenRef.current
+    setOutlineLoading(true)
+    extractPdfOutline(content.data)
+      .then((items) => {
+        if (outlineTokenRef.current !== token) return
+        setOutline(items)
+      })
+      .catch(() => {
+        if (outlineTokenRef.current !== token) return
+        setOutline([])
+      })
+      .finally(() => {
+        if (outlineTokenRef.current === token) setOutlineLoading(false)
+      })
+  }, [content, tocOpen])
 
   // ---- 进度保存 ----
   const saveTimerRef = useRef<number | null>(null)
@@ -281,17 +324,17 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
   // 目录（左）/ 伴读（右）侧栏：宽屏停靠时先记住当前页，再让正文区域变窄；窄屏是左右抽屉，一次只开一个
   const closeToc = useCallback(() => {
     if (!tocOpen) return
-    if (wide && content?.kind === 'flow') flowRef.current?.reanchor()
+    if (wide && content?.kind === 'flow' && !vertical) flowRef.current?.reanchor()
     setTocOpen(false)
     setLastPanel((cur) => (cur === 'ai' && aiOpen ? 'ai' : null))
-  }, [tocOpen, aiOpen, wide, content])
+  }, [tocOpen, aiOpen, wide, content, vertical])
 
   const closeAi = useCallback(() => {
     if (!aiOpen) return
-    if (wide && content?.kind === 'flow') flowRef.current?.reanchor()
+    if (wide && content?.kind === 'flow' && !vertical) flowRef.current?.reanchor()
     setAiOpen(false)
     setLastPanel((cur) => (cur === 'toc' && tocOpen ? 'toc' : null))
-  }, [aiOpen, tocOpen, wide, content])
+  }, [aiOpen, tocOpen, wide, content, vertical])
 
   const closeLastPanel = useCallback(() => {
     if (lastPanel === 'ai' && aiOpen) {
@@ -311,22 +354,34 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
       closeToc()
       return
     }
-    if (wide && content?.kind === 'flow') flowRef.current?.reanchor()
+    if (wide && content?.kind === 'flow' && !vertical) flowRef.current?.reanchor()
     if (!wide) setAiOpen(false)
     setTocOpen(true)
     setLastPanel('toc')
-  }, [tocOpen, closeToc, wide, content])
+  }, [tocOpen, closeToc, wide, content, vertical])
 
   const toggleAi = useCallback(() => {
     if (aiOpen) {
       closeAi()
       return
     }
-    if (wide && content?.kind === 'flow') flowRef.current?.reanchor()
+    if (wide && content?.kind === 'flow' && !vertical) flowRef.current?.reanchor()
     if (!wide) setTocOpen(false)
     setAiOpen(true)
     setLastPanel('ai')
-  }, [aiOpen, closeAi, wide, content])
+  }, [aiOpen, closeAi, wide, content, vertical])
+
+  // 切换翻页方式前，把当前阅读位置记为新组件的初始位置，避免跳回开头
+  const prepareFlip = useCallback(
+    (nextFlip: ReaderFlip) => {
+      if (nextFlip === readerPrefs.flip) return
+      const s = stateRef.current
+      if (!s) return
+      if (content?.kind === 'flow') setInitial({ chapterId: s.chapterId || undefined, offset: s.offset || 0 })
+      else setInitial({ page: s.page || 0 })
+    },
+    [content, readerPrefs.flip],
+  )
 
   // 打开弹层前，手机上先收起抽屉，避免两层浮层叠在一起
   const openSheet = useCallback(
@@ -358,6 +413,17 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
 
   const turn = useCallback(
     (dir: 'next' | 'prev') => {
+      if (vertical) {
+        if (content?.kind === 'flow') {
+          verticalRef.current?.scrollPage(dir)
+          return
+        }
+        if (pagedRef.current) {
+          if (dir === 'next') pagedRef.current.next()
+          else pagedRef.current.prev()
+        }
+        return
+      }
       if (content?.kind === 'flow' && flowRef.current) {
         if (readerPrefs.sentenceFocus) {
           if (dir === 'next') flowRef.current.nextSentence()
@@ -371,7 +437,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
         else pagedRef.current.prev()
       }
     },
-    [content, readerPrefs.sentenceFocus],
+    [content, readerPrefs.sentenceFocus, vertical],
   )
 
   const goBack = useCallback(() => {
@@ -466,6 +532,28 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
   const addBookmarkHere = useCallback(async () => {
     const s = stateRef.current
     if (!s) return
+    if (vertical && content?.kind === 'flow') {
+      const near = bmsRef.current.some((b) => b.chapterId === s.chapterId && Math.abs((b.offset || 0) - s.offset) < 240)
+      if (near) {
+        toast('这一章已经有书签了', 'info')
+        return
+      }
+      try {
+        const label = s.chapterTitle || '书签'
+        await addBookmark({
+          bookId: id,
+          chapterId: s.chapterId,
+          offset: s.offset,
+          chapterTitle: label,
+          excerpt: s.excerpt,
+          label,
+        })
+        toast('已添加书签', 'ok')
+      } catch (e: any) {
+        toast(e?.message ? `添加书签失败：${e.message}` : '添加书签失败', 'error')
+      }
+      return
+    }
     const exists = bmsRef.current.some((b) => b.chapterId === s.chapterId && b.offset === s.offset)
     if (exists) {
       toast('这一页已经有书签了', 'info')
@@ -485,7 +573,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     } catch (e: any) {
       toast(e?.message ? `添加书签失败：${e.message}` : '添加书签失败', 'error')
     }
-  }, [id])
+  }, [id, vertical, content])
 
   const deleteBookmark = useCallback((b: Bookmark) => {
     void removeBookmark(b.id)
@@ -507,7 +595,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
       pointerRef.current = null
       return
     }
-    const selecting = content?.kind === 'flow' && Boolean(flowRef.current?.isSelecting())
+    const selecting = content?.kind === 'flow' && !vertical && Boolean(flowRef.current?.isSelecting())
     suppressClickRef.current = selecting
     if (selecting) {
       flowRef.current?.clearSelection()
@@ -529,6 +617,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
       suppressClickRef.current = true
       return
     }
+    if (vertical) return
     if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 1000) {
       suppressClickRef.current = true
       turn(dx < 0 ? 'next' : 'prev')
@@ -550,7 +639,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     if (!target) return
     if (target.closest('button, a, input, textarea, select, .focus-bar, .sel-toolbar')) return
     if (content?.kind === 'flow') {
-      if (flowRef.current?.isSelecting()) return
+      if (!vertical && flowRef.current?.isSelecting()) return
       const annEl = target.closest('[data-ann]') as HTMLElement | null
       if (annEl) {
         const ann = annsRef.current.find((a) => a.id === annEl.dataset.ann)
@@ -559,6 +648,12 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
           return
         }
       }
+    }
+    if (vertical) {
+      const sel = window.getSelection()
+      if (sel && !sel.isCollapsed) return
+      setChrome((c) => !c)
+      return
     }
     const stage = stageRef.current
     if (!stage) return
@@ -575,6 +670,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     let last = 0
     const onWheel = (e: WheelEvent) => {
       if (overlayOpenRef.current) return
+      if (vertical) return
       if (Math.abs(e.deltaY) < 12 || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return
       const now = Date.now()
       if (now - last < 420) return
@@ -584,7 +680,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     }
     el.addEventListener('wheel', onWheel, { passive: true })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [turn, content, initial])
+  }, [turn, content, initial, vertical])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -719,11 +815,16 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
   const chapterTitles: Record<string, string> = {}
   for (const ch of chapters) chapterTitles[ch.id] = ch.title
   const isFlow = content.kind === 'flow'
+  const verticalFlow = isFlow && vertical
+  const verticalPaged = !isFlow && vertical
   const canSearch = isFlow || (content.kind === 'pdf' && (content.textPages?.length || 0) > 0)
-  const headingSub = isFlow
-    ? `${viewState?.chapterTitle || ''}${viewState ? ` · 第 ${viewState.page + 1} / ${viewState.pageCount} 页` : ''}`
-    : `第 ${pageNow + 1} / ${totalPages} 页 · ${content.kind === 'pdf' ? 'PDF' : '画本'}`
   const percent = viewState ? Math.round(viewState.percent * 100) : 0
+  const headingSub = verticalFlow
+    ? `${viewState?.chapterTitle || ''}${viewState ? ` · ${percent}%` : ''}`
+    : isFlow
+      ? `${viewState?.chapterTitle || ''}${viewState ? ` · 第 ${viewState.page + 1} / ${viewState.pageCount} 页` : ''}`
+      : `第 ${pageNow + 1} / ${totalPages} 页 · ${content.kind === 'pdf' ? 'PDF' : '画本'}`
+  const indicatorText = verticalFlow ? `第 ${(viewState?.chapterIndex ?? 0) + 1} / ${chapters.length} 章` : `第 ${pageNow + 1} / ${totalPages} 页`
   const tocDocked = tocOpen && wide
   const aiDocked = aiOpen && wide
 
@@ -731,11 +832,12 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     <div
       className={`reader-page theme-${readerPrefs.theme} font-${readerPrefs.font} kind-${content.kind}${
         chrome ? '' : ' chrome-hidden'
-      }${book.lang === 'en' ? ' lang-en' : ''}${tocDocked ? ' toc-docked' : ''}${
+      }${book.lang === 'en' ? ' lang-en' : ''} flip-${readerPrefs.flip}${tocDocked ? ' toc-docked' : ''}${
         aiDocked ? ' ai-docked' : ''
       }${tocOpen || aiOpen ? ' panel-open' : ''}`}
       data-testid="reader-page"
       data-kind={content.kind}
+      data-flip={readerPrefs.flip}
     >
       <div
         className="r-stage"
@@ -745,21 +847,37 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
         onClick={onStageClick}
       >
         {isFlow ? (
-          <FlowReader
-            ref={flowRef}
-            chapters={chapters}
-            annotations={annotations}
-            prefs={readerPrefs}
-            initial={initial}
-            jump={jump}
-            enabled={!overlayOpen}
-            onState={handleState}
-            onCreateAnnotation={createHighlight}
-            onOpenAnnotation={openAnnotation}
-            onWriteNote={openNewNote}
-          />
-        ) : content.kind === 'pdf' ? (
-          <PagedReader
+          verticalFlow ? (
+            <VerticalReader
+              ref={verticalRef}
+              chapters={chapters}
+              annotations={annotations}
+              prefs={readerPrefs}
+              initial={initial}
+              jump={jump}
+              enabled={!overlayOpen}
+              onState={handleState}
+              onCreateAnnotation={createHighlight}
+              onOpenAnnotation={openAnnotation}
+              onWriteNote={openNewNote}
+            />
+          ) : (
+            <FlowReader
+              ref={flowRef}
+              chapters={chapters}
+              annotations={annotations}
+              prefs={readerPrefs}
+              initial={initial}
+              jump={jump}
+              enabled={!overlayOpen}
+              onState={handleState}
+              onCreateAnnotation={createHighlight}
+              onOpenAnnotation={openAnnotation}
+              onWriteNote={openNewNote}
+            />
+          )
+        ) : verticalPaged ? (
+          <ScrollPagedReader
             ref={pagedRef}
             content={content}
             initialPage={initial.page || 0}
@@ -778,31 +896,33 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
       </div>
 
       <header className="r-top" aria-hidden={!chrome}>
-        <button
-          type="button"
-          className="r-icon-btn r-back"
-          aria-label="返回书籍详情"
-          title="返回书籍详情"
-          onClick={goBack}
-        >
-          <Icon name="back" size={22} />
-        </button>
-        <div className="r-heading">
-          <div className="r-book-title">{book.title}</div>
-          <div className="r-sub">{headingSub || 'readbook 阅读'}</div>
-        </div>
-        <div className="r-actions">
+        <div className="r-top-left">
+          <button
+            type="button"
+            className="r-icon-btn r-back"
+            aria-label="返回书籍详情"
+            title="返回书籍详情"
+            onClick={goBack}
+          >
+            <Icon name="back" size={22} />
+          </button>
           <button
             type="button"
             className={`r-icon-btn${tocOpen ? ' is-on' : ''}`}
             aria-label="目录"
-            title={isFlow ? '目录' : '页码'}
+            title="目录"
             aria-expanded={tocOpen}
             onClick={toggleToc}
             data-testid="reader-toc-button"
           >
             <Icon name="toc" size={21} />
           </button>
+        </div>
+        <div className="r-heading">
+          <div className="r-book-title">{book.title}</div>
+          <div className="r-sub">{headingSub || 'readbook 阅读'}</div>
+        </div>
+        <div className="r-actions">
           <button
             type="button"
             className={`r-icon-btn${aiOpen ? ' is-on' : ''}`}
@@ -819,17 +939,15 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
               <Icon name="search" size={21} />
             </button>
           ) : null}
-          {isFlow ? (
-            <button
-              type="button"
-              className="r-icon-btn r-aa-btn"
-              aria-label="阅读设置"
-              title="阅读设置"
-              onClick={() => openSheet('aa')}
-            >
-              Aa
-            </button>
-          ) : null}
+          <button
+            type="button"
+            className="r-icon-btn r-aa-btn"
+            aria-label="阅读设置"
+            title="阅读设置"
+            onClick={() => openSheet('aa')}
+          >
+            Aa
+          </button>
         </div>
         <div className="r-progress" aria-hidden="true">
           <span style={{ width: `${percent}%` }} />
@@ -848,9 +966,9 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
           <span>{isFlow ? '批注与书签' : '书签'}</span>
         </button>
         <div className="r-page-indicator" aria-live="polite" data-testid="page-indicator">
-          第 {pageNow + 1} / {totalPages} 页
+          {indicatorText}
         </div>
-        {isFlow ? (
+        {isFlow && !verticalFlow ? (
           <button
             type="button"
             className={`r-bar-btn${readerPrefs.sentenceFocus ? ' is-on' : ''}`}
@@ -875,6 +993,8 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
           totalPages={totalPages}
           currentChapterId={viewState?.chapterId}
           currentPage={pageNow}
+          outline={content.kind === 'pdf' ? outline : null}
+          outlineLoading={content.kind === 'pdf' ? outlineLoading : false}
           panel="toc"
           side="left"
           docked={tocDocked}
@@ -896,6 +1016,8 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
           totalPages={totalPages}
           currentChapterId={viewState?.chapterId}
           currentPage={pageNow}
+          outline={content.kind === 'pdf' ? outline : null}
+          outlineLoading={content.kind === 'pdf' ? outlineLoading : false}
           panel="ai"
           side="right"
           docked={aiDocked}
@@ -929,11 +1051,19 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
         />
       ) : null}
 
-      {sheet === 'aa' && isFlow ? (
+      {sheet === 'aa' ? (
         <AaSheet
           prefs={readerPrefs}
-          onUpdate={(patch) => setReaderPrefs(patch)}
-          onReset={() => resetReaderPrefs()}
+          kind={content.kind}
+          focusSupported={!vertical}
+          onUpdate={(patch) => {
+            if (patch.flip) prepareFlip(patch.flip)
+            setReaderPrefs(patch)
+          }}
+          onReset={() => {
+            prepareFlip('vertical')
+            resetReaderPrefs()
+          }}
           onClose={() => setSheet(null)}
         />
       ) : null}

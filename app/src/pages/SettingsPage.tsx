@@ -585,7 +585,7 @@ function BackupCard() {
         </span>
       </div>
       <p className="panel-note">
-        备份带走的是你的“痕迹”：书目信息、划线、笔记、书签、进度、统计与对话。书籍正文和 PDF / CBZ 原始文件不在备份里；恢复后重新导入同一个文件，就会按内容自动接回全部痕迹。
+        备份带走的是你的“痕迹”：书目信息、划线、笔记、书签、进度与对话。书籍正文和 PDF / CBZ 原始文件不在备份里；恢复后重新导入同一个文件，就会按内容自动接回全部痕迹。
       </p>
 
       <div className="backup-actions">
@@ -628,7 +628,7 @@ function BackupCard() {
       <div className="danger-zone">
         <div className="danger-zone-text">
           <strong>清空全部本机数据</strong>
-          <span>书架、正文、划线、笔记、书签、进度、统计、对话、阅读偏好与 AI 配置都会从这台设备删除，无法撤销。示例读本会被重新放回书架。</span>
+          <span>书架、正文、划线、笔记、书签、进度、对话、阅读偏好与 AI 配置都会从这台设备删除，无法撤销。示例读本会被重新放回书架。</span>
         </div>
         <button type="button" className="btn btn-danger-ghost" onClick={() => setClearConfirm(true)} data-testid="clear-data">
           <Icon name="trash" size={16} />
@@ -708,7 +708,7 @@ function BackupCard() {
           />
           <p className="code-meta">
             <Icon name="info" size={14} />
-            口令只包含文字记录（含进度与统计）；若想连同封面一起带走，请使用“导出完整备份文件”。
+            口令只包含文字记录（含进度）；若想连同封面一起带走，请使用“导出完整备份文件”。
           </p>
         </Modal>
       ) : null}
@@ -766,7 +766,7 @@ function BackupCard() {
               <div className="danger-banner" role="alert">
                 <Icon name="info" size={18} />
                 <div>
-                  <strong>覆盖恢复会先清空本机的书目、划线、书签、对话与统计</strong>
+                  <strong>覆盖恢复会先清空本机的书目、划线、书签与对话</strong>
                   <p>本机现有、但备份里没有的阅读记录会丢失，且无法撤销。仍能接回正文的书会保留其正文。</p>
                 </div>
               </div>
@@ -810,10 +810,6 @@ function BackupCard() {
                     <dd>{parsed.chat.length} 条</dd>
                   </div>
                   <div>
-                    <dt>阅读天数</dt>
-                    <dd>{parsed.daily.length} 天</dd>
-                  </div>
-                  <div>
                     <dt>包含封面</dt>
                     <dd>{parsed.includesCovers ? '是' : '否（口令备份不含封面）'}</dd>
                   </div>
@@ -844,7 +840,7 @@ function BackupCard() {
           onCancel={() => setClearConfirm(false)}
           onConfirm={handleClear}
         >
-          <p>书架、书籍正文、划线、笔记、书签、进度、统计、对话、阅读偏好与 AI 配置都会从这台设备删除，无法撤销。</p>
+          <p>书架、书籍正文、划线、笔记、书签、进度、对话、阅读偏好与 AI 配置都会从这台设备删除，无法撤销。</p>
           <p className="confirm-tip">清空后，随应用附带的示例读本会被重新放回书架；已导出的备份文件不受影响。</p>
         </Confirm>
       ) : null}
@@ -892,7 +888,7 @@ function AboutCard() {
           <h2 className="about-name">readbook</h2>
           <p className="about-tagline">读进去，记得住。</p>
         </div>
-        <span className="about-version">v0.3.2</span>
+        <span className="about-version">v0.4.0</span>
       </div>
       <p className="about-text">
         一个安静、本地优先的阅读器：九种格式、划线与批注、逐句聚焦，还有只属于你的阅读记忆。没有账号，没有广告，没有埋点；书和笔记默认只留在这台设备上。

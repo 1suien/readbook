@@ -84,6 +84,21 @@ async function openBook(title) {
 async function startReading() {
   await page.locator('[data-testid="start-reading"]').click()
   await page.waitForSelector('.reader-page', { timeout: 15000 })
+  await page.waitForSelector('[data-testid="vertical-reader"], .flow-content', { timeout: 12000 })
+  // 默认是上下滑动；若当前偏好已经是左右翻页则保持；需要时切到左右翻页验证流式分页/目录/正文
+  if (await page.locator('[data-testid="vertical-reader"]').count()) {
+    await page.waitForTimeout(600)
+    if (await page.locator('.reader-page.chrome-hidden').count()) {
+      await page.mouse.click(195, 420)
+      await page.waitForTimeout(400)
+    }
+    await page.locator('.r-aa-btn').click()
+    await page.waitForSelector('.sheet', { timeout: 5000 })
+    await page.waitForTimeout(300)
+    await page.locator('[data-testid="flip-horizontal"]').click()
+    await page.waitForTimeout(800)
+    await page.locator('.sheet .sheet-head button.icon-btn').first().click()
+  }
   await page.waitForSelector('.flow-content', { timeout: 12000 })
   await page.waitForTimeout(700)
 }
@@ -225,6 +240,97 @@ await page.waitForTimeout(400)
   check((await pdfRow.count()) === 1, '首页显示《长夜》封面卡片')
 }
 
+console.log('\n[5b] PDF 标题目录与上下滑动（带目录.pdf）')
+await page.goto(BASE + '#/shelf', { waitUntil: 'domcontentloaded' })
+await page.waitForSelector('.book-card', { timeout: 10000 })
+await page.waitForTimeout(400)
+await importFile('带目录.pdf', 11)
+await page.waitForFunction(() => !document.querySelector('.import-overlay'), null, { timeout: 30000 }).catch(() => {})
+await page.waitForTimeout(900)
+check((await page.locator('.book-card').count()) === 11, '《带目录》导入后书架 11 本', `count=${await page.locator('.book-card').count()}`)
+await openBook('带目录')
+await page.locator('[data-testid="start-reading"]').click()
+await page.waitForSelector('.reader-page', { timeout: 12000 })
+await page.waitForTimeout(1000)
+// 翻页偏好是全局的：前面的文字书已切成左右翻页，这里先切回上下滑动再看垂直整页效果
+if ((await page.locator('.reader-page[data-flip="vertical"]').count()) === 0) {
+  if (await page.locator('.reader-page.chrome-hidden').count()) {
+    await page.mouse.click(195, 420)
+    await page.waitForTimeout(400)
+  }
+  await page.locator('.r-aa-btn').click()
+  await page.waitForSelector('.sheet', { timeout: 5000 })
+  await page.waitForTimeout(300)
+  await page.locator('[data-testid="flip-vertical"]').click()
+  await page.waitForTimeout(900)
+  await page.locator('.sheet .sheet-head button.icon-btn').first().click()
+}
+await page.waitForSelector('[data-testid="vertical-paged-reader"]', { timeout: 12000 })
+await page.waitForFunction(
+  () => {
+    const c = document.querySelector('[data-testid="pdf-canvas"]')
+    return c && c.width > 100
+  },
+  null,
+  { timeout: 12000 },
+).catch(() => {})
+await page.waitForTimeout(700)
+check((await page.locator('.reader-page[data-flip="vertical"]').count()) === 1, '带目录 PDF 默认上下滑动')
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 1 / 5 页'), '带目录 PDF 起始第 1 / 5 页')
+// 左侧目录：按标题列出
+await openToc()
+await page.waitForSelector('[data-testid="reader-panel"] .rp-outline-list', { timeout: 6000 }).catch(() => {})
+const outlineCount = await page.locator('[data-testid="reader-panel"] [data-testid="panel-outline-item"]').count()
+const outlineText = await page.locator('[data-testid="reader-panel"] .rp-outline-list').innerText().catch(() => '')
+check(outlineCount === 5, 'PDF 目录按标题列出 5 条', `count=${outlineCount}`)
+check(
+  outlineText.includes('第一章 雾港') && outlineText.includes('第二章 灯塔'),
+  'PDF 目录项显示章节标题（而非页码）',
+  outlineText.replace(/\s+/g, ' ').slice(0, 60),
+)
+await page.screenshot({ path: path.join(SHOTS, '06-pdf-outline-toc.png') })
+await page.locator('[data-testid="panel-outline-item"]', { hasText: '第二章 灯塔' }).click()
+await page.waitForTimeout(1300)
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 3 / 5 页'), '点击目录标题跳到第 3 页（第二章 灯塔）')
+check((await page.locator('[data-testid="reader-panel"]').count()) === 0, '选标题后左侧目录关闭（手机）')
+// 上下滑动到第 4 页
+await page.evaluate(() => {
+  const s = document.querySelector('.vp-scroller')
+  const el = document.querySelector('.vp-page[data-page="3"]')
+  if (s && el) s.scrollTop = el.offsetTop - 12
+})
+await page.waitForTimeout(1200)
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 4 / 5 页'), 'PDF 上下滑动到第 4 页')
+// 目录可切回按页码
+await openToc()
+await page.locator('[data-testid="toc-mode-pages"]').click()
+await page.waitForTimeout(500)
+check((await page.locator('[data-testid="reader-panel"] .page-cell').count()) === 5, '目录可切回按页码（5 页）')
+await page.locator('[data-testid="reader-panel"] .page-cell').first().click()
+await page.waitForTimeout(1200)
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 1 / 5 页'), '按页码目录可跳回第 1 页')
+// 切到左右翻页
+if (await page.locator('.reader-page.chrome-hidden').count()) {
+  await page.mouse.click(195, 420)
+  await page.waitForTimeout(450)
+}
+await page.locator('.r-aa-btn').click()
+await page.waitForSelector('.sheet', { timeout: 5000 })
+await page.waitForTimeout(300)
+await page.locator('[data-testid="flip-horizontal"]').click()
+await page.waitForTimeout(900)
+await page.locator('.sheet .sheet-head button.icon-btn').first().click()
+await page.waitForSelector('.paged-reader', { timeout: 10000 })
+await page.waitForTimeout(900)
+check(
+  (await page.locator('.reader-page[data-flip="horizontal"]').count()) === 1 && (await page.locator('.paged-reader .paged-box').count()) === 1,
+  '带目录 PDF 可切换为左右翻页',
+)
+await page.screenshot({ path: path.join(SHOTS, '07-pdf-outline-paged.png') })
+await page.locator('.r-back').click()
+await page.waitForSelector('.detail-title', { timeout: 8000 })
+await page.waitForTimeout(500)
+
 console.log('\n[6] 不支持的格式给出明确提示')
 await page.goto(BASE + '#/shelf', { waitUntil: 'domcontentloaded' })
 await page.waitForSelector('.book-card', { timeout: 10000 })
@@ -245,7 +351,7 @@ fs.writeFileSync(mobi, Buffer.from('fake mobi content'))
   if (await okBtn.count()) await okBtn.click()
   await page.waitForTimeout(600)
 }
-check((await page.locator('.book-card').count()) === 10, '不支持的文件未加入书架')
+check((await page.locator('.book-card').count()) === 11, '不支持的文件未加入书架')
 
 check(consoleErrors.length === 0, '全程无控制台报错', consoleErrors.slice(0, 2).join(' | '))
 console.log(`\n结果：${passed} 通过，${failed} 失败`)

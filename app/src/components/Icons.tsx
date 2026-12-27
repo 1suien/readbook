@@ -4,7 +4,6 @@ import type { CSSProperties } from 'react'
 export type IconName =
   | 'shelf'
   | 'memory'
-  | 'stats'
   | 'user'
   | 'search'
   | 'plus'
@@ -46,13 +45,6 @@ const PATHS: Record<IconName, JSX.Element> = {
     <>
       <path d="M12 3.2l1.7 4.8 4.8 1.7-4.8 1.7L12 16.2l-1.7-4.8L5.5 9.7l4.8-1.7z" />
       <path d="M18.6 15.4l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" />
-    </>
-  ),
-  stats: (
-    <>
-      <path d="M5 20V11" />
-      <path d="M12 20V4.5" />
-      <path d="M19 20v-6.5" />
     </>
   ),
   user: (

@@ -263,14 +263,16 @@ export async function importBook(
   } else if (format === 'pdf') {
     let pageCount = 0
     let textPages: string[] = []
+    let outline: import('../types').PdfOutlineItem[] = []
     try {
       const info = await extractPdfInfo(buf, (page, pages) => onDetail?.({ phase: 'text', page, pages }))
       pageCount = info.pageCount
       textPages = info.textPages
+      outline = info.outline
     } catch (err) {
       throw new Error(`无法读取这份 PDF：${err instanceof Error ? err.message : '文件可能已损坏或被加密'}`)
     }
-    content = { kind: 'pdf', data: buf, pageCount, textPages }
+    content = { kind: 'pdf', data: buf, pageCount, textPages, outline }
     parsedLang = detectLang(textPages.join(' '))
   } else {
     // cbz

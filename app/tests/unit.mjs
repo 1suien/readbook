@@ -174,16 +174,44 @@ const homeTabs = src('src/components/HomeTabs.tsx')
 check(homeTabs.includes('书架') && homeTabs.includes('笔记') && homeTabs.includes('伴读'), '首页标签为书架/笔记/伴读')
 const libraryPage = src('src/pages/LibraryPage.tsx')
 check(homeTabs.includes('data-testid="home-tabs"') && libraryPage.includes('HomeTabs'), '首页顶栏挂载分区标签')
-for (const id of ['home-search', 'import-button', 'home-stats', 'home-settings', 'home-more']) {
+for (const id of ['home-search', 'import-button', 'home-settings', 'home-more']) {
   check(libraryPage.includes(`data-testid="${id}"`), `首页顶栏提供 ${id}`)
 }
-check(!libraryPage.includes('home-filter') && !libraryPage.includes('shelf-filters') && !libraryPage.includes('sort-select'), '首页已移除筛选/排序图标与抽屉（顶栏 5 个图标）')
+check(!libraryPage.includes('home-filter') && !libraryPage.includes('shelf-filters') && !libraryPage.includes('sort-select'), '首页已移除筛选/排序图标与抽屉（顶栏 4 个图标）')
+check(!libraryPage.includes('home-stats') && !libraryPage.includes('computeStats') && !libraryPage.includes('todayLine'), '首页已移除阅读统计入口与脚注统计')
 check(libraryPage.includes('已经在书架上了') && libraryPage.includes('setQuery(\'\')'), '重复导入提示与导入后清空搜索已处理')
 check(libraryPage.includes('cover-wall') && !libraryPage.includes('book-meta'), '首页书架为纯封面墙')
 const pageTopBar = src('src/components/PageTopBar.tsx')
-check(pageTopBar.includes('PageTopBar') && pageTopBar.includes('top-stats') && pageTopBar.includes('top-settings'), '宽屏顶栏组件提供统计/我的快捷入口')
-const statsPageSrc = src('src/pages/StatsPage.tsx')
-check(src('src/pages/NotesPage.tsx').includes('PageTopBar') && src('src/pages/MemoryPage.tsx').includes('PageTopBar') && statsPageSrc.includes('PageTopBar') && src('src/pages/SettingsPage.tsx').includes('PageTopBar'), '笔记/伴读/统计/我的接入宽屏顶栏')
+check(pageTopBar.includes('PageTopBar') && pageTopBar.includes('top-settings') && !pageTopBar.includes('top-stats'), '宽屏顶栏组件仅提供「我的」快捷入口（已移除统计）')
+check(
+  src('src/pages/NotesPage.tsx').includes('PageTopBar') &&
+    src('src/pages/MemoryPage.tsx').includes('PageTopBar') &&
+    src('src/pages/SettingsPage.tsx').includes('PageTopBar'),
+  '笔记/伴读/我的接入宽屏顶栏',
+)
+// 0.4.0：删除阅读统计
+check(!fs.existsSync(path.join(root, 'src/pages/StatsPage.tsx')) && !fs.existsSync(path.join(root, 'src/lib/stats.ts')), '已删除阅读统计页面与统计模块')
+const appSrc0 = src('src/App.tsx')
+check(!appSrc0.includes('StatsPage') && !appSrc0.includes("/stats'") && !appSrc0.includes("page: 'stats'"), '导航与路由中移除统计入口')
+check(!src('src/hooks.ts').includes("'stats'") && !src('src/components/Icons.tsx').includes("'stats'"), '路由表与图标表移除 stats')
+check(!src('src/pages/SettingsPage.tsx').includes('阅读天数') && !src('src/pages/SettingsPage.tsx').includes('统计与对话'), '设置页移除统计相关文案与预览行')
+check(!src('src/styles.css').includes('home-stats') && !src('src/styles.css').includes('stats-'), '样式表移除统计入口样式')
+// 0.4.0：目录按钮置左、PDF 标题目录、上下滑动
+const topLeft = readerPage.indexOf('r-top-left')
+const tocBtn = readerPage.indexOf('data-testid="reader-toc-button"')
+const heading = readerPage.indexOf('className="r-heading"')
+check(topLeft > 0 && tocBtn > topLeft && tocBtn < heading, '阅读器目录按钮移到顶栏左侧（返回键旁）')
+check(readerPage.includes("title=\"目录\"") && !readerPage.includes("title={isFlow ? '目录' : '页码'}"), '目录按钮标题固定为「目录」')
+check(readerPage.includes('VerticalReader') && readerPage.includes('ScrollPagedReader') && readerPage.includes('data-flip={readerPrefs.flip}'), '阅读器按翻页方式接入上下滑动读者（文字流 + 整页）')
+check(src('src/lib/prefs.ts').includes('flip: \'vertical\''), '默认阅读方式为上下滑动')
+check(src('src/lib/labels.ts').includes('FLIP_OPTIONS') && src('src/lib/labels.ts').includes('上下滑动') && src('src/lib/labels.ts').includes('左右翻页'), '提供翻页方式选项（上下滑动 / 左右翻页）')
+check(src('src/components/reader/VerticalReader.tsx').includes('data-testid="vertical-reader"') && src('src/components/reader/VerticalReader.tsx').includes('scrollPage'), '文字流上下滑动读者就绪')
+check(src('src/components/reader/ScrollPagedReader.tsx').includes('vertical-paged-reader') && src('src/components/reader/ScrollPagedReader.tsx').includes('IntersectionObserver'), '整页上下滑动读者按需渲染页面')
+check(src('src/lib/pdf.ts').includes('extractPdfOutline') && src('src/lib/pdf.ts').includes('getOutline') && src('src/types.ts').includes('PdfOutlineItem'), 'PDF 支持大纲标题提取')
+check(src('src/components/reader/ReaderPanel.tsx').includes('panel-outline-item') && src('src/components/reader/ReaderPanel.tsx').includes('toc-mode-pages'), '目录侧栏支持按标题/按页码切换')
+const aaSrc = src('src/components/reader/Sheets.tsx')
+check(aaSrc.includes('FLIP_OPTIONS') && aaSrc.includes('data-testid={`flip-${o.value}`}') && aaSrc.includes('focusSupported'), '阅读设置提供翻页方式与逐句聚焦可用性提示')
+check(styles.includes('.v-reader') && styles.includes('.vp-scroller') && styles.includes('.r-top-left') && styles.includes('.rp-outline-item'), '样式包含上下滑动、整页滚动与标题目录规则')
 check(!src('src/App.tsx').includes('home-shell'), '外壳不再区分首页/其它页（宽屏统一无左侧栏）')
 check(styles.includes('padding-top: 145%') && !styles.includes('aspect-ratio') && !styles.includes('container-type') && !styles.includes('cqw'), '封面用 padding 占位，不依赖 aspect-ratio / 容器查询（兼容旧 WebView）')
 check(!/inset:\s*0/.test(styles), '样式不使用 inset 简写（兼容旧 WebView）')

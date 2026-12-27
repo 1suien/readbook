@@ -48,7 +48,7 @@ export async function buildBackup(opts: { includeCovers: boolean }): Promise<Bac
     version: BACKUP_VERSION,
     exportedAt: Date.now(),
     includesCovers: opts.includeCovers,
-    note: 'readbook 备份：只包含书目信息、划线、书签、对话与阅读统计；书籍正文文件不在备份里，恢复后重新导入同一个文件即可接回全部痕迹。API Key 不在备份里。',
+    note: 'readbook 备份：只包含书目信息、划线、书签、对话与阅读记录；书籍正文文件不在备份里，恢复后重新导入同一个文件即可接回全部痕迹。API Key 不在备份里。',
     books: books.map((b) => ({ ...b, cover: opts.includeCovers ? b.cover : null, hasContent: false })),
     annotations,
     bookmarks,

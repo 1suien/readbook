@@ -4,6 +4,7 @@ import workerSrc from 'pdfjs-dist/build/pdf.worker.min.js?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { assetUrl } from './util'
 import { normalizePdfText } from './text'
+import type { PdfOutlineItem } from '../types'
 
 let ready = false
 
@@ -72,6 +73,72 @@ export async function extractPageText(page: any): Promise<string> {
 export interface PdfInfo {
   pageCount: number
   textPages: string[]
+  outline: PdfOutlineItem[]
+}
+
+/** 解析一个 PDF 目的地（命名目标或显式数组）对应的 1 开始页码；解析不了返回 0 */
+async function resolveDestPage(doc: PDFDocumentProxy, dest: unknown): Promise<number> {
+  try {
+    let d: unknown = dest
+    if (typeof d === 'string') d = await doc.getDestination(d)
+    if (!Array.isArray(d) || d.length === 0) return 0
+    const ref: unknown = d[0]
+    if (typeof ref === 'number') return Number.isFinite(ref) ? Math.round(ref) + 1 : 0
+    if (ref && typeof ref === 'object') {
+      const idx = await doc.getPageIndex(ref as any)
+      return Number.isFinite(idx) ? idx + 1 : 0
+    }
+    if (typeof ref === 'string') return await resolveDestPage(doc, ref)
+  } catch {
+    /* 个别目标解析不了就跳过 */
+  }
+  return 0
+}
+
+async function readPdfOutline(doc: PDFDocumentProxy): Promise<PdfOutlineItem[]> {
+  let raw: any[] | null = null
+  try {
+    raw = (await doc.getOutline()) as any[] | null
+  } catch {
+    raw = null
+  }
+  if (!raw || raw.length === 0) return []
+  const items: PdfOutlineItem[] = []
+  const walk = async (list: any[], depth: number) => {
+    for (const node of list || []) {
+      if (items.length >= 400 || depth > 5) return
+      const title = String(node?.title || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+      let page = 0
+      if (node?.dest) page = await resolveDestPage(doc, node.dest)
+      items.push({ title: title || '未命名章节', page, depth })
+      if (Array.isArray(node?.items) && node.items.length) await walk(node.items, depth + 1)
+    }
+  }
+  await walk(raw, 0)
+  // 少数条目没有 dest：向后借用最近的页码，再向前借
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (!items[i].page && i + 1 < items.length) items[i].page = items[i + 1].page
+  }
+  for (let i = 0; i < items.length; i++) {
+    if (!items[i].page && i > 0) items[i].page = items[i - 1].page
+  }
+  return items
+}
+
+/** 只读取 PDF 的目录大纲（不拆正文；打开已有 PDF 时按需调用） */
+export async function extractPdfOutline(data: ArrayBuffer): Promise<PdfOutlineItem[]> {
+  const doc = await openPdf(data)
+  try {
+    return await readPdfOutline(doc)
+  } finally {
+    try {
+      await doc.destroy()
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 export async function extractPdfInfo(
@@ -81,6 +148,7 @@ export async function extractPdfInfo(
   const doc = await openPdf(data)
   try {
     const pageCount = doc.numPages
+    const outline = await readPdfOutline(doc)
     const textPages: string[] = []
     for (let i = 1; i <= pageCount; i++) {
       try {
@@ -94,7 +162,7 @@ export async function extractPdfInfo(
       // 每几页让出一次事件循环，保证进度提示能刷新、界面不假死
       if (i % 3 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0))
     }
-    return { pageCount, textPages }
+    return { pageCount, textPages, outline }
   } finally {
     try {
       await doc.destroy()

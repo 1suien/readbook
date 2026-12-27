@@ -150,4 +150,76 @@ fs.writeFileSync(
   await browser.close()
 }
 
+// PDF 测试文件《带目录》（5 页 + 书签大纲）：用于验证“目录是标题”与 PDF 上下滑动阅读。
+{
+  // 极简 PDF 生成器：不压缩内容流，仅放空白页与 /Outlines 大纲，标题用 UTF-16BE 十六进制串
+  const enc = (t) => '<FEFF' + Array.from(t).map((c) => c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')).join('') + '>'
+  const pageCount = 5
+  // 对象编号：1 Catalog, 2 Pages, 3 Outlines, 4..8 页面, 之后按大纲顺序
+  const outline = [
+    { title: '第一章 雾港', page: 1, depth: 0, children: [{ title: '1.1 夜航船', page: 2, depth: 1 }] },
+    { title: '第二章 灯塔', page: 3, depth: 0, children: [{ title: '2.1 守灯人', page: 4, depth: 1 }] },
+    { title: '第三章 归航', page: 5, depth: 0 },
+  ]
+  const items = []
+  const flat = (list, parent) => {
+    for (const it of list) {
+      const id = nextId++
+      const node = { ...it, id, parent, children: [], next: null, prev: null }
+      items.push(node)
+      if (it.children) {
+        node.children = flat(it.children, id)
+        node.first = node.children[0].id
+        node.last = node.children[node.children.length - 1].id
+        node.count = node.children.length
+      }
+      if (parent == null) roots.push(node)
+    }
+    return items.filter((n) => n.parent === parent)
+  }
+  let nextId = 9
+  const roots = []
+  flat(outline, null)
+  for (let i = 0; i < roots.length; i++) {
+    roots[i].prev = roots[i - 1] ? roots[i - 1].id : null
+    roots[i].next = roots[i + 1] ? roots[i + 1].id : null
+  }
+  for (let i = 0; i < items.length; i++) {
+    const node = items[i]
+    if (node.parent == null) continue
+    const sibs = items.filter((n) => n.parent === node.parent)
+    node.prev = sibs[sibs.indexOf(node) - 1]?.id || null
+    node.next = sibs[sibs.indexOf(node) + 1]?.id || null
+  }
+  const objs = []
+  const add = (id, body) => {
+    objs[id] = body
+  }
+  const pageIds = Array.from({ length: pageCount }, (_, i) => 4 + i)
+  add(1, '<< /Type /Catalog /Pages 2 0 R /Outlines 3 0 R /PageMode /UseOutlines >>')
+  add(2, `<< /Type /Pages /Kids [${pageIds.map((i) => `${i} 0 R`).join(' ')}] /Count ${pageCount} >>`)
+  add(3, `<< /Type /Outlines /First ${roots[0].id} 0 R /Last ${roots[roots.length - 1].id} 0 R /Count ${items.length} >>`)
+  for (let i = 0; i < pageCount; i++) {
+    add(pageIds[i], `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 595] /Resources << >> >>`)
+  }
+  for (const node of items) {
+    const parts = [`/Title ${enc(node.title)}`, `/Parent ${node.parent == null ? 3 : node.parent} 0 R`, `/Dest [${pageIds[node.page - 1]} 0 R /Fit]`]
+    if (node.prev) parts.push(`/Prev ${node.prev} 0 R`)
+    if (node.next) parts.push(`/Next ${node.next} 0 R`)
+    if (node.first) parts.push(`/First ${node.first} 0 R /Last ${node.last} 0 R /Count ${node.count}`)
+    add(node.id, `<< ${parts.join(' ')} >>`)
+  }
+  let out = '%PDF-1.5\n'
+  const offsets = []
+  for (let id = 1; id < objs.length; id++) {
+    offsets[id] = out.length
+    out += `${id} 0 obj\n${objs[id]}\nendobj\n`
+  }
+  const xrefPos = out.length
+  out += `xref\n0 ${objs.length}\n0000000000 65535 f \n`
+  for (let id = 1; id < objs.length; id++) out += `${String(offsets[id]).padStart(10, '0')} 00000 n \n`
+  out += `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`
+  fs.writeFileSync(path.join(dir, '带目录.pdf'), Buffer.from(out, 'latin1'))
+}
+
 console.log('fixtures written:', fs.readdirSync(dir).join(', '))

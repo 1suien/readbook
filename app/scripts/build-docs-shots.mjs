@@ -1,6 +1,6 @@
 // 生成 README 用的正式截图（手机 390×844 @2x + 桌面 1280×900），写入 ../docs/screenshots。
 // 运行：cd app && source ../tools/browser-env.sh && npm run build && node scripts/build-docs-shots.mjs
-// 说明：统计页的“最近 14 天 / 最长阅读”在截图前写入了演示数据；AI 回答截图由本地模拟接口生成（未连接真实模型）。
+// 说明：AI 回答截图由本地模拟接口生成（未连接真实模型）；PDF 标题目录截图使用测试夹具《带目录.pdf》。
 import { chromium } from 'playwright-core'
 import http from 'node:http'
 import fs from 'node:fs'
@@ -144,6 +144,19 @@ const readerBack = async () => {
   await page.waitForTimeout(900)
 }
 
+// 阅读设置（Aa）里切换翻页方式：上下滑动 / 左右翻页
+const setReaderFlip = async (kind) => {
+  if (await page.locator(`.reader-page[data-flip="${kind}"]`).count()) return
+  await waitChrome()
+  await page.locator('.reader-page .r-aa-btn').click()
+  await page.waitForSelector('.sheet', { timeout: 5000 })
+  await page.waitForTimeout(300)
+  await page.locator(`[data-testid="flip-${kind}"]`).click()
+  await page.waitForTimeout(900)
+  await page.locator('.sheet .sheet-head button.icon-btn').first().click()
+  await page.waitForTimeout(400)
+}
+
 // 在可见页里挑一段连续文字并建立选区（与 e2e-core 同一思路）
 async function selectInReader(needleLen = 12, variant = 0) {
   const res = await page.evaluate(
@@ -252,72 +265,6 @@ async function selectPhraseInReader(phrase) {
   return 'ok'
 }
 
-// 给统计页写入演示数据（只影响截图用的这个浏览器 profile）
-async function seedDemoStats() {
-  await page.evaluate(
-    () =>
-      new Promise((resolve, reject) => {
-        const open = indexedDB.open('readbook-db-v1')
-        open.onerror = () => reject(open.error)
-        open.onsuccess = () => {
-          const db = open.result
-          const tx = db.transaction(['daily', 'books'], 'readwrite')
-          const daily = tx.objectStore('daily')
-          const books = tx.objectStore('books')
-          const dayKey = (d) => {
-            const p = (n) => String(n).padStart(2, '0')
-            return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-          }
-          const now = new Date()
-          const plan = [
-            [0, 1380],
-            [1, 1860],
-            [2, 2520],
-            [3, 960],
-            [4, 3300],
-            [5, 1500],
-            [7, 1200],
-            [8, 2100],
-            [10, 1800],
-            [12, 1320],
-          ]
-          for (const [ago, sec] of plan) {
-            const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago)
-            const key = dayKey(d)
-            if (ago === 0) {
-              const req0 = daily.get(key)
-              req0.onsuccess = () => {
-                const cur = req0.result
-                daily.put({ date: key, seconds: (cur?.seconds || 0) + sec, pages: (cur?.pages || 0) + Math.round(sec / 55) })
-              }
-            } else {
-              daily.put({ date: key, seconds: sec, pages: Math.round(sec / 55) })
-            }
-          }
-          const bookPlan = {
-            慢读记: 5400,
-            檐下: 2700,
-            'The Gift of the Magi': 2100,
-            二十四节气: 1500,
-            古文三篇: 900,
-            'readbook 手册': 420,
-          }
-          const req = books.getAll()
-          req.onsuccess = () => {
-            for (const b of req.result) {
-              if (bookPlan[b.title] != null) books.put({ ...b, readSeconds: Math.max(b.readSeconds || 0, bookPlan[b.title]) })
-            }
-          }
-          tx.oncomplete = () => {
-            db.close()
-            resolve('ok')
-          }
-          tx.onerror = () => reject(tx.error)
-        }
-      }),
-  )
-}
-
 console.log('拍照中…')
 
 // ---------- 1. 首次播种，打开《慢读记》详情 ----------
@@ -338,20 +285,34 @@ await page.locator('.tag-add input').fill('重读')
 await page.locator('.tag-add button').click()
 await page.waitForTimeout(600)
 
-// ---------- 2. 阅读器：目录 / 划线 / 笔记 / 书签 / Aa / 逐句聚焦 ----------
+// ---------- 2. 阅读器：上下滑动 / 目录 / 翻页方式 / 划线 / 笔记 / 书签 / Aa / 逐句聚焦 ----------
 await page.locator('[data-testid="start-reading"]').click()
-await page.waitForSelector('.flow-pager', { timeout: 15000 })
-await page.waitForTimeout(900)
+await page.waitForSelector('[data-testid="vertical-reader"]', { timeout: 15000 })
+await page.waitForTimeout(1100)
 await waitChrome()
+await shot('03-reader', { wait: 700 })
 
 // 目录面板跳第三章（手机为抽屉，跳转后自动收起）
-await page.locator('.r-top button[aria-label="目录"]').click()
+await page.locator('[data-testid="reader-toc-button"]').click()
 await page.waitForSelector('[data-testid="reader-panel"]', { timeout: 5000 })
 await page.waitForTimeout(600)
 await shot('04-reader-toc', { wait: 500 })
 await page.locator('[data-testid="panel-toc-item"]', { hasText: '第三章' }).click()
-await page.waitForTimeout(1000)
+await page.waitForTimeout(1300)
 await waitChrome()
+
+// 阅读设置（Aa）：含「翻页方式」（默认上下滑动）
+await page.locator('.reader-page .r-aa-btn').click()
+await page.waitForSelector('.sheet', { timeout: 5000 })
+await page.waitForTimeout(500)
+await shot('05-reader-aa', { wait: 500 })
+await page.locator('[data-testid="flip-horizontal"]').click()
+await page.waitForTimeout(900)
+await page.locator('.sheet .sheet-head button.icon-btn').first().click()
+await page.waitForSelector('.flow-pager', { timeout: 10000 })
+await page.waitForTimeout(1100)
+await waitChrome()
+await shot('03b-reader-horizontal', { wait: 700 })
 
 // 第一段 12 字：写笔记
 let sel = await selectInReader(12, 0)
@@ -388,20 +349,15 @@ await setClean(false)
 await page.locator('.sheet .sheet-head button.icon-btn').first().click()
 await page.waitForTimeout(600)
 
+// 逐句聚焦（夜墨主题下，左右翻页模式）
 await waitChrome()
-await shot('03-reader-chapter', { wait: 1400 })
-
-// 阅读设置（Aa）
-await page.locator('.reader-page button[aria-label="阅读设置"]').click()
+await page.locator('.reader-page .r-aa-btn').click()
 await page.waitForSelector('.sheet', { timeout: 5000 })
-await page.waitForTimeout(500)
-await shot('05-reader-aa', { wait: 500 })
+await page.waitForTimeout(400)
 await page.locator('.sheet .aa-theme', { hasText: '夜墨' }).click()
 await page.waitForTimeout(500)
 await page.locator('.sheet .sheet-head button.icon-btn').first().click()
 await page.waitForTimeout(600)
-
-// 逐句聚焦（夜墨主题下）
 await waitChrome()
 await page.locator('.r-bottom button[aria-label="逐句聚焦"]').click()
 await page.waitForTimeout(800)
@@ -415,7 +371,7 @@ await page.waitForTimeout(600)
 
 // 切回羊皮
 await waitChrome()
-await page.locator('.reader-page button[aria-label="阅读设置"]').click()
+await page.locator('.reader-page .r-aa-btn').click()
 await page.waitForSelector('.sheet', { timeout: 5000 })
 await page.waitForTimeout(400)
 await page.locator('.sheet .aa-theme', { hasText: '羊皮' }).click()
@@ -490,22 +446,13 @@ await setClean(true)
 await shot('08-memory-offline', { full: true, wait: 500 })
 await setClean(false)
 
-// ---------- 4. 统计（先写入演示数据） ----------
-await seedDemoStats()
-await page.goto(BASE + '#/stats', { waitUntil: 'domcontentloaded' })
-await page.waitForSelector('.stats-page', { timeout: 10000 })
-await page.waitForTimeout(1200)
-await setClean(true)
-await shot('10-stats', { full: true, wait: 700 })
-await setClean(false)
-
 // ---------- 5. 我的：偏好 / AI / 备份 ----------
 await page.goto(BASE + '#/settings', { waitUntil: 'domcontentloaded' })
 await page.waitForSelector('.settings-card', { timeout: 10000 })
 await page.waitForTimeout(1000)
 const cards = page.locator('.settings-card')
 await setClean(true)
-await cards.nth(0).screenshot({ path: path.join(OUT, '11-settings-prefs.png') })
+await cards.nth(0).screenshot({ path: path.join(OUT, '10-settings-prefs.png') })
 console.log('  · 11-settings-prefs.png')
 
 // 配置本地模拟 AI 接口 + 测试连接
@@ -523,9 +470,9 @@ if (!(await page.locator('[data-testid="ai-toggle"]').getAttribute('aria-checked
 await page.locator('[data-testid="ai-test"]').click()
 await page.waitForSelector('.test-result', { timeout: 10000 }).catch(() => {})
 await page.waitForTimeout(1400)
-await cards.nth(1).screenshot({ path: path.join(OUT, '12-settings-ai.png') })
+await cards.nth(1).screenshot({ path: path.join(OUT, '11-settings-ai.png') })
 console.log('  · 12-settings-ai.png')
-await cards.nth(2).screenshot({ path: path.join(OUT, '13-settings-backup.png') })
+await cards.nth(2).screenshot({ path: path.join(OUT, '12-settings-backup.png') })
 console.log('  · 13-settings-backup.png')
 await setClean(false)
 
@@ -533,7 +480,7 @@ await setClean(false)
 await page.locator('[data-testid="make-backup-code"]').click()
 await page.waitForSelector('.modal-card', { timeout: 10000 })
 await page.waitForTimeout(900)
-await shot('14-backup-code', { wait: 300 })
+await shot('13-backup-code', { wait: 300 })
 await page.keyboard.press('Escape')
 await page.waitForTimeout(500)
 
@@ -559,30 +506,79 @@ await setClean(true)
 await shot('09-memory-ai', { full: true, wait: 500 })
 await setClean(false)
 
-// ---------- 7. 其它格式：PDF / CBZ / EPUB ----------
-// PDF《二十四节气》翻到第 2 页（立春）
+// ---------- 6. 其它格式：PDF / 标题目录 / CBZ / EPUB ----------
+// PDF《二十四节气》：上下滑动，整页竖向滚动
 await openReaderByTitle('二十四节气')
-await page.waitForSelector('[data-testid="pdf-canvas"]', { timeout: 20000 }).catch(() => {})
-await page.waitForTimeout(1800)
-await page.mouse.click(350, 430)
+await page.waitForSelector('.reader-page', { timeout: 12000 })
+await page.waitForTimeout(700)
+await setReaderFlip('vertical')
+await page.waitForSelector('[data-testid="vertical-paged-reader"]', { timeout: 20000 })
+await page.waitForFunction(
+  () => {
+    const c = document.querySelector('[data-testid="pdf-canvas"]')
+    return c && c.width > 100
+  },
+  null,
+  { timeout: 15000 },
+).catch(() => {})
 await page.waitForTimeout(1600)
-await shot('15-reader-pdf', { wait: 700 })
+await waitChrome()
+await shot('14-reader-pdf', { wait: 600 })
 await readerBack()
 
-// CBZ《檐下》翻到第 2 页（春雨）
+// 导入带目录的测试 PDF：左侧目录按章节标题列出，可切「按页码」
+await page.goto(BASE + '#/shelf', { waitUntil: 'domcontentloaded' })
+await page.waitForFunction(() => document.querySelectorAll('.book-card').length >= 6, null, { timeout: 15000 })
+await page.waitForTimeout(500)
+const [chooser] = await Promise.all([
+  page.waitForEvent('filechooser', { timeout: 8000 }),
+  page.locator('[data-testid="import-button"]').click(),
+])
+await chooser.setFiles(path.resolve(root, 'tests', 'fixtures', '带目录.pdf'))
+await page.waitForFunction(() => document.querySelectorAll('.book-card').length >= 7, null, { timeout: 20000 }).catch(() => {})
+await page.waitForTimeout(800)
+await page.locator('.book-card', { hasText: '带目录' }).first().click()
+await page.waitForSelector('.detail-title', { timeout: 10000 })
+await page.locator('[data-testid="start-reading"]').click()
+await page.waitForSelector('.reader-page', { timeout: 12000 })
+await page.waitForTimeout(900)
+await setReaderFlip('vertical')
+await page.waitForSelector('[data-testid="vertical-paged-reader"]', { timeout: 20000 })
+await page.waitForFunction(
+  () => {
+    const c = document.querySelector('[data-testid="pdf-canvas"]')
+    return c && c.width > 100
+  },
+  null,
+  { timeout: 15000 },
+).catch(() => {})
+await page.waitForTimeout(1100)
+await waitChrome()
+await page.locator('[data-testid="reader-toc-button"]').click()
+await page.waitForSelector('[data-testid="reader-panel"] .rp-outline-list', { timeout: 8000 })
+await page.waitForTimeout(700)
+await shot('14b-reader-pdf-outline', { wait: 500 })
+await page.locator('[data-testid="panel-outline-item"]', { hasText: '第二章 灯塔' }).click()
+await page.waitForTimeout(900)
+await readerBack()
+
+// CBZ《檐下》：左右翻页翻到第 2 页（春雨）
 await openReaderByTitle('檐下')
+await page.waitForSelector('.reader-page', { timeout: 12000 })
+await page.waitForTimeout(800)
+await setReaderFlip('horizontal')
 await page.waitForSelector('.page-img', { timeout: 15000 })
 await page.waitForTimeout(1200)
 await page.mouse.click(350, 430)
 await page.waitForTimeout(1300)
-await shot('16-reader-cbz', { wait: 700 })
+await shot('15-reader-cbz', { wait: 700 })
 await readerBack()
 
 // EPUB《The Gift of the Magi》
 await openReaderByTitle('The Gift of the Magi')
 await page.waitForSelector('.flow-pager', { timeout: 15000 })
 await page.waitForTimeout(1100)
-await shot('17-reader-epub', { wait: 600 })
+await shot('16-reader-epub', { wait: 600 })
 await readerBack()
 
 // ---------- 8. 桌面端（1280×900） ----------
@@ -591,20 +587,20 @@ const dpage = await dctx.newPage()
 await dpage.goto(BASE, { waitUntil: 'domcontentloaded' })
 await dpage.waitForFunction(() => document.querySelectorAll('.book-card').length >= 6, null, { timeout: 30000 })
 await dpage.waitForTimeout(1100)
-await dpage.screenshot({ path: path.join(OUT, '18-desktop-library.png') })
+await dpage.screenshot({ path: path.join(OUT, '17-desktop-library.png') })
 console.log('  · 18-desktop-library.png')
 
 await dpage.locator('.book-card', { hasText: '慢读记' }).first().click()
 await dpage.waitForSelector('.detail-title', { timeout: 10000 })
 await dpage.locator('[data-testid="start-reading"]').click()
-await dpage.waitForSelector('.flow-pager', { timeout: 15000 })
-await dpage.waitForTimeout(1300)
-// 宽屏：目录停靠在左侧，正文并排收窄
-await dpage.locator('.r-top button[aria-label="目录"]').click()
+await dpage.waitForSelector('[data-testid="vertical-reader"]', { timeout: 15000 })
+await dpage.waitForTimeout(1400)
+// 宽屏：上下滑动正文 + 目录停靠在左侧
+await dpage.locator('[data-testid="reader-toc-button"]').click()
 await dpage.waitForSelector('[data-testid="reader-panel"][data-panel="toc"]', { timeout: 5000 })
-await dpage.waitForTimeout(1100)
-await dpage.screenshot({ path: path.join(OUT, '19-desktop-reader.png') })
-console.log('  · 19-desktop-reader.png')
+await dpage.waitForTimeout(1200)
+await dpage.screenshot({ path: path.join(OUT, '18-desktop-reader.png') })
+console.log('  · 18-desktop-reader.png')
 // 再开伴读：目录与伴读同时停靠在正文左右（对齐参考视频）
 await dpage.locator('[data-testid="reader-ai-button"]').click()
 await dpage.waitForTimeout(900)
@@ -619,8 +615,8 @@ await dpage.waitForFunction(
   { timeout: 20000 },
 )
 await dpage.waitForTimeout(1200)
-await dpage.screenshot({ path: path.join(OUT, '20-desktop-reader-ai.png') })
-console.log('  · 20-desktop-reader-ai.png')
+await dpage.screenshot({ path: path.join(OUT, '19-desktop-reader-ai.png') })
+console.log('  · 19-desktop-reader-ai.png')
 
 await dpage.goto(BASE + '#/memory', { waitUntil: 'domcontentloaded' })
 await dpage.waitForSelector('.question-chip', { timeout: 10000 })
@@ -630,16 +626,16 @@ await dpage.waitForSelector('.msg-assistant-card:not(.is-pending)', { timeout: 2
 await dpage.waitForTimeout(1200)
 await dpage.locator('.msg-assistant-card').last().scrollIntoViewIfNeeded()
 await dpage.waitForTimeout(600)
-await dpage.screenshot({ path: path.join(OUT, '21-desktop-memory.png') })
-console.log('  · 21-desktop-memory.png')
+await dpage.screenshot({ path: path.join(OUT, '20-desktop-memory.png') })
+console.log('  · 20-desktop-memory.png')
 
 // 桌面笔记页（复用有数据的手机上下文，仅切换视口宽度）
 await page.setViewportSize({ width: 1280, height: 900 })
 await page.goto(BASE + '#/notes', { waitUntil: 'domcontentloaded' })
 await page.waitForSelector('.note-card', { timeout: 10000 })
 await page.waitForTimeout(900)
-await page.screenshot({ path: path.join(OUT, '22-desktop-notes.png') })
-console.log('  · 22-desktop-notes.png')
+await page.screenshot({ path: path.join(OUT, '21-desktop-notes.png') })
+console.log('  · 21-desktop-notes.png')
 
 // ---------- 收尾 ----------
 // 方便 README 引用同一份应用图标

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useEscape } from '../../hooks'
 import { findInChapters } from '../../lib/memory'
-import { FONT_OPTIONS, HL_LABEL, MARGIN_OPTIONS, THEME_OPTIONS } from '../../lib/labels'
+import { FLIP_OPTIONS, FONT_OPTIONS, HL_LABEL, MARGIN_OPTIONS, THEME_OPTIONS } from '../../lib/labels'
 import type { Annotation, Bookmark, Chapter, HlColor, ReaderPrefs } from '../../types'
 import { Icon } from '../Icons'
 
@@ -274,15 +274,20 @@ const LINE_LABELS = ['紧凑', '适中', '宽松']
 
 export function AaSheet({
   prefs,
+  kind,
+  focusSupported = true,
   onUpdate,
   onReset,
   onClose,
 }: {
   prefs: ReaderPrefs
+  kind: 'flow' | 'pdf' | 'cbz'
+  focusSupported?: boolean
   onUpdate: (patch: Partial<ReaderPrefs>) => void
   onReset: () => void
   onClose: () => void
 }) {
+  const isFlow = kind === 'flow'
   return (
     <Sheet title="阅读设置" subtitle="偏好会保存在这台设备上" onClose={onClose}>
       <div className="aa-body">
@@ -306,6 +311,26 @@ export function AaSheet({
           </div>
         </section>
 
+        <section className="aa-section">
+          <h4 className="aa-label">翻页方式</h4>
+          <div className="seg-group" role="group" aria-label="翻页方式">
+            {FLIP_OPTIONS.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                className={`seg-btn${prefs.flip === o.value ? ' is-on' : ''}`}
+                aria-pressed={prefs.flip === o.value}
+                data-testid={`flip-${o.value}`}
+                onClick={() => onUpdate({ flip: o.value })}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {isFlow ? (
+        <>
         <section className="aa-section">
           <h4 className="aa-label">字体</h4>
           <div className="seg-group" role="group" aria-label="字体">
@@ -381,13 +406,21 @@ export function AaSheet({
             ))}
           </div>
         </section>
+        </>
+        ) : null}
 
         <div className="aa-foot">
           <button type="button" className="btn btn-ghost btn-sm" onClick={onReset}>
             <Icon name="refresh" size={15} />
             恢复默认
           </button>
-          <span className="aa-tip">逐句聚焦在阅读器底部开关。</span>
+          <span className="aa-tip">
+            {isFlow
+              ? focusSupported
+                ? '逐句聚焦在阅读器底部开关。'
+                : '上下滑动时用滚动阅读；切到左右翻页可用逐句聚焦。'
+              : '整页阅读同样支持上下滑动与左右翻页。'}
+          </span>
         </div>
       </div>
     </Sheet>

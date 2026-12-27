@@ -59,11 +59,19 @@ export interface FlowContent {
   chapters: Chapter[]
 }
 
+export interface PdfOutlineItem {
+  title: string
+  /** 1 开始的页码；0 表示没有定位信息 */
+  page: number
+  depth: number
+}
+
 export interface PdfContent {
   kind: 'pdf'
   data: ArrayBuffer
   pageCount: number
   textPages?: string[]
+  outline?: PdfOutlineItem[]
 }
 
 export interface CbzContent {
@@ -150,6 +158,7 @@ export interface AiConfig {
 export type ReaderTheme = 'paper' | 'white' | 'green' | 'night'
 export type ReaderFont = 'serif' | 'sans' | 'system'
 export type ReaderMargin = 'narrow' | 'normal' | 'wide'
+export type ReaderFlip = 'vertical' | 'horizontal'
 
 export interface ReaderPrefs {
   theme: ReaderTheme
@@ -158,6 +167,8 @@ export interface ReaderPrefs {
   lineHeight: number
   margin: ReaderMargin
   sentenceFocus: boolean
+  /** 翻页方式：上下滑动（默认）或左右翻页 */
+  flip: ReaderFlip
 }
 
 export interface Prefs {
