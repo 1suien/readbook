@@ -15,6 +15,7 @@ import {
   type BackupData,
 } from '../lib/backup'
 import { ensureSeeded } from '../lib/seeds'
+import { buildLayoutDiagnostics, copyText } from '../lib/diag'
 import { pickFiles } from '../lib/pick'
 import { toast } from '../lib/toast'
 import { formatClock, formatDate, truncate } from '../lib/util'
@@ -861,6 +862,7 @@ function BackupCard() {
 
 function AboutCard() {
   const [restoring, setRestoring] = useState(false)
+  const [diag, setDiag] = useState<string | null>(null)
   async function bringBackSamples() {
     if (restoring) return
     setRestoring(true)
@@ -888,7 +890,7 @@ function AboutCard() {
           <h2 className="about-name">readbook</h2>
           <p className="about-tagline">读进去，记得住。</p>
         </div>
-        <span className="about-version">v0.4.0</span>
+        <span className="about-version">v0.4.1</span>
       </div>
       <p className="about-text">
         一个安静、本地优先的阅读器：九种格式、划线与批注、逐句聚焦，还有只属于你的阅读记忆。没有账号，没有广告，没有埋点；书和笔记默认只留在这台设备上。
@@ -928,11 +930,43 @@ function AboutCard() {
           <Icon name="refresh" size={15} />
           {restoring ? '正在补回…' : '补回示例读本'}
         </button>
+        <button type="button" className="btn btn-ghost" data-testid="open-diag" onClick={() => setDiag(buildLayoutDiagnostics())}>
+          <Icon name="info" size={15} />
+          布局诊断
+        </button>
         <button type="button" className="btn btn-text" onClick={() => navigate('/memory')}>
           去阅读记忆看看
           <Icon name="chevronRight" size={14} />
         </button>
       </div>
+
+      {diag !== null ? (
+        <Modal
+          title="布局诊断"
+          subtitle="如果首页仍然看不到书，把下面这段信息复制发给开发者"
+          onClose={() => setDiag(null)}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setDiag(null)}>
+                关闭
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="diag-copy"
+                onClick={async () => {
+                  const ok = await copyText(diag)
+                  toast(ok ? '诊断信息已复制' : '复制失败，请长按文本手动复制', ok ? 'ok' : 'error')
+                }}
+              >
+                复制诊断信息
+              </button>
+            </>
+          }
+        >
+          <textarea className="code-area diag-text" readOnly value={diag} data-testid="diag-text" rows={12} aria-label="布局诊断信息" />
+        </Modal>
+      ) : null}
     </section>
   )
 }

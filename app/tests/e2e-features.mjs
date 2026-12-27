@@ -143,12 +143,15 @@ async function openBook(title) {
   await page.waitForSelector('.book-card', { timeout: 20000 })
   await page.waitForTimeout(400)
   await page.locator('.book-card', { hasText: title }).first().click()
-  await page.waitForSelector('.detail-title', { timeout: 10000 })
-  await page.waitForTimeout(500)
+  await page.waitForSelector('.reader-page, [data-testid="book-info"]', { timeout: 12000 })
+  await page.waitForTimeout(600)
 }
 
 async function startReading() {
-  await page.locator('[data-testid="start-reading"]').click()
+  if (await page.locator('[data-testid="book-info"]').count()) {
+    await page.locator('[data-testid="info-read"]').click()
+    await page.waitForSelector('.reader-page', { timeout: 15000 })
+  }
   await page.waitForSelector('.reader-page', { timeout: 15000 })
   await page.waitForTimeout(900)
 }
@@ -185,7 +188,7 @@ async function closeSheet() {
 async function readerBack() {
   await waitChrome()
   await page.locator('.r-back').click()
-  await page.waitForSelector('.detail-title', { timeout: 8000 })
+  await page.waitForSelector('.book-card', { timeout: 12000 })
   await page.waitForTimeout(900)
 }
 
@@ -279,7 +282,6 @@ check((await page.locator('.book-card').count()) === 6, '6 本示例书就绪')
 
 console.log('\n[2] PDF 整页阅读（二十四节气）')
 await openBook('二十四节气')
-check((await page.locator('.pill-format').innerText()).includes('PDF'), '详情格式为 PDF')
 await startReading()
 await page.waitForSelector('.reader-page.kind-pdf', { timeout: 10000 })
 await page.waitForFunction(
@@ -324,6 +326,32 @@ await stageClick(330)
 check((await page.locator('.reader-page.chrome-hidden').count()) === 1, '上下滑动时点内容区收起工具栏')
 check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 3 / 6 页'), '上下滑动时点两侧不翻页')
 
+// 缩放：放大到 150%，画布重新渲染且无并发报错；放大后打开目录也不报错
+await waitChrome()
+await page.locator('[data-testid="zoom-in"]').click()
+await page.waitForTimeout(500)
+await page.locator('[data-testid="zoom-in"]').click()
+await page.waitForTimeout(1500)
+const zVal = await page.locator('[data-testid="zoom-value"]').innerText()
+const zInfo = await page.evaluate(() => {
+  const c = document.querySelector('.vp-page[data-page="2"] canvas')
+  const r = c?.getBoundingClientRect()
+  return { styleW: c?.style.width || '', w: r ? Math.round(r.width) : 0, err: document.querySelector('.vp-status-err')?.textContent || '' }
+})
+check(
+  zVal.includes('150%') && zInfo.w > 500 && zInfo.styleW !== '' && Math.abs(zInfo.w - parseFloat(zInfo.styleW)) <= 2 && !zInfo.err,
+  'PDF 上下滑动可放大到 150%（画布重新渲染、无报错）',
+  JSON.stringify({ zVal, ...zInfo }),
+)
+await page.locator('[data-testid="reader-toc-button"]').click()
+await page.waitForTimeout(1000)
+check((await page.locator('.vp-status-err').count()) === 0 && (await page.locator('.paged-error').count()) === 0, '放大后打开目录不报画布渲染错误')
+await page.locator('[data-testid="panel-close-toc"]').click()
+await page.waitForTimeout(500)
+await page.locator('[data-testid="zoom-reset"]').click()
+await page.waitForTimeout(900)
+check((await page.locator('[data-testid="zoom-value"]').innerText()).includes('100%'), 'PDF 可还原到 100%')
+
 // 切到左右翻页
 await openSheetByLabel('阅读设置')
 check((await page.locator('[data-testid="flip-horizontal"]').count()) === 1, 'PDF 阅读设置含翻页方式')
@@ -339,6 +367,26 @@ await stageClick(330)
 await page.waitForTimeout(900)
 const pdfInd4 = await page.locator('[data-testid="page-indicator"]').innerText()
 check(pdfInd4.includes('第 4 / 6 页'), '左右翻页时点右侧翻到下一页', pdfInd4)
+
+// 放大后拖动平移：不触发翻页、不收起工具栏
+await waitChrome()
+await page.locator('[data-testid="zoom-in"]').click()
+await page.waitForTimeout(1200)
+const z2 = await page.locator('[data-testid="zoom-value"]').innerText()
+check(z2.includes('125%'), '左右翻页可放大（125%）', z2)
+const pbox = await page.locator('.paged-box').boundingBox()
+await page.mouse.move(pbox.x + pbox.width / 2, pbox.y + pbox.height / 2)
+await page.mouse.down()
+await page.mouse.move(pbox.x + pbox.width / 2 - 34, pbox.y + pbox.height / 2 - 18, { steps: 6 })
+await page.mouse.up()
+await page.waitForTimeout(600)
+const panT = await page.evaluate(() => document.querySelector('.paged-inner')?.style.transform || '')
+check(panT.includes('scale(1.25)') && !panT.includes('translate3d(0px, 0px, 0px)'), '放大后拖动可平移画布', panT)
+check((await page.locator('[data-testid="page-indicator"]').innerText()).includes('第 4 / 6 页'), '放大拖动不触发翻页')
+if (await page.locator('.reader-page.chrome-hidden').count()) await waitChrome()
+await page.locator('[data-testid="zoom-reset"]').click()
+await page.waitForTimeout(800)
+check((await page.locator('[data-testid="zoom-value"]').innerText()).includes('100%'), '左右翻页可还原到 100%')
 
 // 目录页码跳转
 await openReaderPanel('toc')
@@ -384,7 +432,6 @@ check(pdfChunks.length >= 4, 'PDF 文字已建检索块', `chunks=${pdfChunks.le
 
 console.log('\n[3] CBZ 整页阅读（檐下）')
 await openBook('檐下')
-check((await page.locator('.pill-format').innerText()).includes('CBZ'), '详情格式为 CBZ')
 await startReading()
 await page.waitForSelector('.reader-page.kind-cbz', { timeout: 10000 })
 await page.waitForFunction(
@@ -441,12 +488,12 @@ await page.waitForTimeout(1000)
 check((await dbRows('bookmarks')).length === 2, 'CBZ 添加书签')
 await closeSheet()
 await readerBack()
-await page.screenshot({ path: path.join(SHOTS, '05-cbz-detail.png') })
+await page.screenshot({ path: path.join(SHOTS, '05-cbz-shelf.png') })
 
 console.log('\n[4] EPUB 阅读（The Gift of the Magi）')
 await openBook('The Gift of the Magi')
-check((await page.locator('.pill-format').innerText()).includes('EPUB'), '详情格式为 EPUB')
 await startReading()
+check((await page.locator('.reader-page.kind-flow').count()) === 1, 'EPUB 以文字书方式打开')
 await page.waitForSelector('[data-testid="vertical-reader"], .flow-content', { timeout: 12000 })
 if (await page.locator('[data-testid="vertical-reader"]').count()) {
   await toHorizontal()
@@ -467,8 +514,8 @@ await readerBack()
 
 console.log('\n[5] FB2 与 MD 阅读')
 await openBook('古文三篇')
-check((await page.locator('.pill-format').innerText()).includes('FB2'), '详情格式为 FB2')
 await startReading()
+check((await page.locator('.reader-page.kind-flow').count()) === 1, 'FB2 以文字书方式打开')
 await page.waitForSelector('[data-testid="vertical-reader"], .flow-content', { timeout: 12000 })
 if (await page.locator('[data-testid="vertical-reader"]').count()) {
   await toHorizontal()
@@ -484,8 +531,8 @@ check(fb2Body.includes('山不在高'), 'FB2 跳到陋室铭正文', fb2Body.sli
 await readerBack()
 
 await openBook('readbook 手册')
-check(/MD|Markdown/.test(await page.locator('.pill-format').innerText()), '详情格式为 Markdown')
 await startReading()
+check((await page.locator('.reader-page.kind-flow').count()) === 1, 'Markdown 以文字书方式打开')
 await page.waitForSelector('[data-testid="vertical-reader"], .flow-content', { timeout: 12000 })
 if (await page.locator('[data-testid="vertical-reader"]').count()) {
   await toHorizontal()
@@ -500,21 +547,38 @@ await page.screenshot({ path: path.join(SHOTS, '08-md-reader.png') })
 await readerBack()
 
 console.log('\n[6] 为备份准备一条划线、一条笔记与一个书签')
-await openBook('慢读记')
-// 先在详情页设好状态、评分与标签，供备份恢复校验
-await page.locator('.status-seg-btn', { hasText: '在读' }).click()
+// 长按封面打开书籍信息，设好状态、评分与标签，供备份恢复校验
+await page.goto(BASE + '#/shelf', { waitUntil: 'domcontentloaded' })
+await page.waitForFunction(() => document.querySelectorAll('.book-card').length >= 6, null, { timeout: 15000 })
+await page.waitForTimeout(600)
+{
+  const card = page.locator('.book-card', { hasText: '慢读记' }).first()
+  const cbox = await card.boundingBox()
+  await page.mouse.move(cbox.x + cbox.width / 2, cbox.y + cbox.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(700)
+  await page.mouse.up()
+}
+await page.waitForSelector('[data-testid="book-info"]', { timeout: 8000 })
+await page.waitForTimeout(500)
+await page.locator('.bi-wrap .status-seg-btn', { hasText: '在读' }).click()
 await page.waitForTimeout(500)
 {
-  const third = page.locator('.star-slot').nth(2)
+  const third = page.locator('.bi-wrap .star-slot').nth(2)
+  await third.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(350)
   const sbox = await third.boundingBox()
   await page.mouse.click(sbox.x + sbox.width * 0.8, sbox.y + sbox.height * 0.5)
   await page.waitForTimeout(500)
 }
-await page.locator('.tag-add input').fill('重读')
-await page.locator('.tag-add button').click()
-await page.waitForTimeout(600)
+await page.locator('.bi-wrap .tag-add input').fill('重读')
+await page.locator('.bi-wrap .tag-add button').click()
+await page.waitForTimeout(700)
 const slowPre = (await dbRows('books')).find((b) => b.title === '慢读记')
 check(Boolean(slowPre && slowPre.status === 'reading' && slowPre.rating === 3 && slowPre.tags.includes('重读')), '慢读记状态/评分/标签已写入', JSON.stringify(slowPre && { s: slowPre.status, r: slowPre.rating, t: slowPre.tags }))
+await page.locator('.sheet-head button.icon-btn').click()
+await page.waitForTimeout(600)
+await openBook('慢读记')
 await startReading()
 await page.waitForSelector('[data-testid="vertical-reader"], .flow-content', { timeout: 12000 })
 if (await page.locator('[data-testid="vertical-reader"]').count()) {
@@ -785,17 +849,17 @@ const cardsPerRow = await dpage.evaluate(() => {
 check(cardsPerRow >= 6, '桌面首页封面墙单行铺开（6 本示例一排）', `perRow=${cardsPerRow}`)
 const homeActCount = await dpage.locator('.home-actions .home-act').count()
 check(
-  homeActCount === 4 &&
+  homeActCount === 3 &&
     (await dpage.locator('[data-testid="home-filter"]').count()) === 0 &&
-    (await dpage.locator('[data-testid="home-stats"]').count()) === 0,
-  '首页顶栏为 4 个图标（已移除筛选/排序与统计）',
+    (await dpage.locator('[data-testid="home-stats"]').count()) === 0 &&
+    (await dpage.locator('[data-testid="home-me"]').count()) === 1 &&
+    (await dpage.locator('[data-testid="home-more"]').count()) === 0 &&
+    (await dpage.locator('[data-testid="home-settings"]').count()) === 0,
+  '首页顶栏为 3 个图标（搜索 / 导入 / 我的；设置与更多已收进「我的」）',
   `acts=${homeActCount}`,
 )
 await dpage.screenshot({ path: path.join(SHOTS, '16-desktop-shelf.png') })
 await dpage.locator('.book-card', { hasText: '慢读记' }).first().click()
-await dpage.waitForSelector('.detail-title', { timeout: 10000 })
-await dpage.waitForTimeout(600)
-await dpage.locator('[data-testid="start-reading"]').click()
 await dpage.waitForSelector('[data-testid="vertical-reader"]', { timeout: 12000 })
 await dpage.waitForTimeout(1100)
 const dVSub = await dpage.locator('.r-sub').innerText()

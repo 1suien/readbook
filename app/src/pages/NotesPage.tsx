@@ -194,7 +194,7 @@ export function NotesPage() {
                 <button
                   type="button"
                   className="notes-book-head"
-                  onClick={() => navigate(`/book/${g.book.id}`)}
+                  onClick={() => navigate(`/read/${g.book.id}`)}
                   title={`打开《${g.book.title}》`}
                 >
                   <span className="notes-book-cover" aria-hidden="true">

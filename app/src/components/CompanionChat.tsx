@@ -255,8 +255,8 @@ export function CompanionChat({ scopeBookId, compact = false, onJumpCitation, on
                   回书架看看
                 </button>
                 {targetBook ? (
-                  <button type="button" className="btn btn-ghost" onClick={() => navigate(`/book/${targetBook.id}`)}>
-                    去书籍详情
+                  <button type="button" className="btn btn-ghost" onClick={() => navigate(`/read/${targetBook.id}`)}>
+                    开始阅读
                   </button>
                 ) : null}
               </div>
@@ -307,7 +307,7 @@ export function CompanionChat({ scopeBookId, compact = false, onJumpCitation, on
             ) : (
               <>
                 《{targetBook?.title}》的正文还没回到本机，回答可能不完整；重新导入后记忆才会补齐。
-                <button type="button" className="link-btn" onClick={() => navigate(`/book/${targetBook?.id}`)}>
+                <button type="button" className="link-btn" onClick={() => navigate(targetBook ? `/read/${targetBook.id}` : '/shelf')}>
                   去处理
                 </button>
               </>

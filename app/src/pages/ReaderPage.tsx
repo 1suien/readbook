@@ -26,6 +26,7 @@ import { AaSheet, FlowSearchSheet, MarksSheet, PdfSearchSheet } from '../compone
 import { ReaderPanel, type PanelKind } from '../components/reader/ReaderPanel'
 import type { ReaderJump, ReaderState } from '../components/reader/types'
 import { Icon } from '../components/Icons'
+import { BookInfoSheet } from '../components/BookInfoSheet'
 import { extractPdfOutline } from '../lib/pdf'
 import { toast } from '../lib/toast'
 import { clamp } from '../lib/util'
@@ -157,6 +158,13 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
   const [chrome, setChrome] = useState(true)
   const [sheet, setSheet] = useState<SheetKind>(null)
   const [noteTarget, setNoteTarget] = useState<NoteTarget | null>(null)
+  const [infoOpen, setInfoOpen] = useState(false)
+  const [zoom, setZoom] = useState(1)
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const pinchRef = useRef<{ d0: number; z0: number } | null>(null)
+  const lastTapRef = useRef(0)
   const [jump, setJump] = useState<ReaderJump | null>(null)
   const jumpNonceRef = useRef(0)
   const [tocOpen, setTocOpen] = useState(false)
@@ -173,7 +181,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
   }, [])
-  const overlayOpen = sheet !== null || noteTarget !== null || ((tocOpen || aiOpen) && !wide)
+  const overlayOpen = sheet !== null || noteTarget !== null || infoOpen || ((tocOpen || aiOpen) && !wide)
 
   // ---- PDF 目录标题：优先用导入时存下的；老书第一次打开目录时按需提取 ----
   useEffect(() => {
@@ -375,6 +383,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
   const prepareFlip = useCallback(
     (nextFlip: ReaderFlip) => {
       if (nextFlip === readerPrefs.flip) return
+      setZoom(1)
       const s = stateRef.current
       if (!s) return
       if (content?.kind === 'flow') setInitial({ chapterId: s.chapterId || undefined, offset: s.offset || 0 })
@@ -447,7 +456,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     }
     flushProgress()
     void flushReading()
-    navigate(`/book/${id}`)
+    navigate('/shelf')
   }, [id, flushProgress, flushReading])
 
   // ---- 划线与笔记 ----
@@ -617,7 +626,18 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
       suppressClickRef.current = true
       return
     }
+    if (content && content.kind !== 'flow' && dt < 260 && Math.abs(dx) < 14 && Math.abs(dy) < 14) {
+      const now = Date.now()
+      if (now - lastTapRef.current < 320) {
+        lastTapRef.current = 0
+        suppressClickRef.current = true
+        setZoom((z) => (z > 1.05 ? 1 : 2))
+        return
+      }
+      lastTapRef.current = now
+    }
     if (vertical) return
+    if (content && content.kind !== 'flow' && zoomRef.current > 1.001) return
     if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 1000) {
       suppressClickRef.current = true
       turn(dx < 0 ? 'next' : 'prev')
@@ -655,6 +675,10 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
       setChrome((c) => !c)
       return
     }
+    if (vertical || zoomRef.current > 1.001) {
+      setChrome((c) => !c)
+      return
+    }
     const stage = stageRef.current
     if (!stage) return
     const r = stage.getBoundingClientRect()
@@ -670,6 +694,12 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
     let last = 0
     const onWheel = (e: WheelEvent) => {
       if (overlayOpenRef.current) return
+      if (content && content.kind !== 'flow' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault()
+        const step = e.deltaY < 0 ? 0.1 : -0.1
+        setZoom((z) => clamp(Math.round((z + step) * 100) / 100, 1, 3))
+        return
+      }
       if (vertical) return
       if (Math.abs(e.deltaY) < 12 || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return
       const now = Date.now()
@@ -678,9 +708,48 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
       if (e.deltaY > 0) turn('next')
       else turn('prev')
     }
-    el.addEventListener('wheel', onWheel, { passive: true })
+    el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [turn, content, initial, vertical])
+
+  // ---- 双指捏合缩放整页（整页 PDF / 画本） ----
+  useEffect(() => {
+    const el = rootRef.current
+    if (!el) return
+    const isPaged = content != null && content.kind !== 'flow'
+    const dist = (t: TouchList) => {
+      const dx = t[0].clientX - t[1].clientX
+      const dy = t[0].clientY - t[1].clientY
+      return Math.hypot(dx, dy) || 1
+    }
+    const onStart = (e: TouchEvent) => {
+      if (!isPaged || overlayOpenRef.current) return
+      const t = e.target as HTMLElement | null
+      if (t && t.closest('.r-panel, .sheet-backdrop, .modal-backdrop, input, textarea, select')) return
+      if (e.touches.length === 2) pinchRef.current = { d0: dist(e.touches), z0: zoomRef.current }
+      else pinchRef.current = null
+    }
+    const onMove = (e: TouchEvent) => {
+      const p = pinchRef.current
+      if (!p || e.touches.length !== 2 || !isPaged || overlayOpenRef.current) return
+      e.preventDefault()
+      const next = clamp(Math.round(p.z0 * (dist(e.touches) / p.d0) * 100) / 100, 1, 3)
+      setZoom((prev) => (Math.abs(prev - next) < 0.01 ? prev : next))
+    }
+    const onEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinchRef.current = null
+    }
+    el.addEventListener('touchstart', onStart, { passive: true })
+    el.addEventListener('touchmove', onMove, { passive: false })
+    el.addEventListener('touchend', onEnd, { passive: true })
+    el.addEventListener('touchcancel', onEnd, { passive: true })
+    return () => {
+      el.removeEventListener('touchstart', onStart)
+      el.removeEventListener('touchmove', onMove)
+      el.removeEventListener('touchend', onEnd)
+      el.removeEventListener('touchcancel', onEnd)
+    }
+  }, [content])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -772,11 +841,12 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
             <button type="button" className="btn btn-primary" onClick={() => navigate('/shelf')}>
               去书架导入
             </button>
-            <button type="button" className="btn btn-ghost" onClick={() => navigate(`/book/${book.id}`)}>
-              看书籍详情
+            <button type="button" className="btn btn-ghost" onClick={() => setInfoOpen(true)}>
+              书籍信息
             </button>
           </div>
         </div>
+        {infoOpen ? <BookInfoSheet bookId={id} onClose={() => setInfoOpen(false)} /> : null}
       </div>
     )
   }
@@ -792,8 +862,8 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
                 <button type="button" className="btn btn-primary" onClick={() => setContentTick((t) => t + 1)}>
                   再试一次
                 </button>
-                <button type="button" className="btn btn-ghost" onClick={() => navigate(`/book/${id}`)}>
-                  返回书籍详情
+                <button type="button" className="btn btn-ghost" onClick={() => navigate('/shelf')}>
+                  返回书架
                 </button>
               </div>
             </>
@@ -801,8 +871,8 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
             <>
               <span className="reader-loader-dot" />
               <p>正在翻开这本书…</p>
-              <button type="button" className="reader-back-link" onClick={() => navigate(`/book/${id}`)}>
-                返回书籍详情
+              <button type="button" className="reader-back-link" onClick={() => navigate('/shelf')}>
+                返回书架
               </button>
             </>
           )}
@@ -830,6 +900,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
 
   return (
     <div
+      ref={rootRef}
       className={`reader-page theme-${readerPrefs.theme} font-${readerPrefs.font} kind-${content.kind}${
         chrome ? '' : ' chrome-hidden'
       }${book.lang === 'en' ? ' lang-en' : ''} flip-${readerPrefs.flip}${tocDocked ? ' toc-docked' : ''}${
@@ -883,6 +954,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
             initialPage={initial.page || 0}
             jump={jump}
             onState={handleState}
+            zoom={zoom}
           />
         ) : (
           <PagedReader
@@ -891,6 +963,7 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
             initialPage={initial.page || 0}
             jump={jump}
             onState={handleState}
+            zoom={zoom}
           />
         )}
       </div>
@@ -900,8 +973,8 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
           <button
             type="button"
             className="r-icon-btn r-back"
-            aria-label="返回书籍详情"
-            title="返回书籍详情"
+            aria-label="返回书架"
+            title="返回书架"
             onClick={goBack}
           >
             <Icon name="back" size={22} />
@@ -918,10 +991,17 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
             <Icon name="toc" size={21} />
           </button>
         </div>
-        <div className="r-heading">
-          <div className="r-book-title">{book.title}</div>
-          <div className="r-sub">{headingSub || 'readbook 阅读'}</div>
-        </div>
+        <button
+          type="button"
+          className="r-heading r-heading-btn"
+          aria-label="书籍信息"
+          title="书籍信息"
+          data-testid="reader-info"
+          onClick={() => setInfoOpen(true)}
+        >
+          <span className="r-book-title">{book.title}</span>
+          <span className="r-sub">{headingSub || 'readbook 阅读'}</span>
+        </button>
         <div className="r-actions">
           <button
             type="button"
@@ -953,6 +1033,44 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
           <span style={{ width: `${percent}%` }} />
         </div>
       </header>
+
+      {content.kind !== 'flow' ? (
+        <div className={`zoom-chip${chrome ? '' : ' is-hidden'}`} role="group" aria-label="页面缩放" data-testid="zoom-chip">
+          <button
+            type="button"
+            className="zoom-btn"
+            aria-label="缩小"
+            data-testid="zoom-out"
+            disabled={zoom <= 1.001}
+            onClick={() => setZoom((z) => clamp(Math.round((z - 0.25) * 100) / 100, 1, 3))}
+          >
+            −
+          </button>
+          <span className="zoom-val" data-testid="zoom-value">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            className="zoom-btn"
+            aria-label="放大"
+            data-testid="zoom-in"
+            disabled={zoom >= 2.999}
+            onClick={() => setZoom((z) => clamp(Math.round((z + 0.25) * 100) / 100, 1, 3))}
+          >
+            ＋
+          </button>
+          <button
+            type="button"
+            className="zoom-reset"
+            aria-label="还原缩放"
+            data-testid="zoom-reset"
+            disabled={zoom <= 1.001}
+            onClick={() => setZoom(1)}
+          >
+            1:1
+          </button>
+        </div>
+      ) : null}
 
       <footer className="r-bottom" aria-hidden={!chrome}>
         <button
@@ -1099,6 +1217,8 @@ export function ReaderPage({ id, query }: ReaderPageProps) {
           onClose={() => setNoteTarget(null)}
         />
       ) : null}
+
+      {infoOpen ? <BookInfoSheet bookId={id} onClose={() => setInfoOpen(false)} /> : null}
     </div>
   )
 }

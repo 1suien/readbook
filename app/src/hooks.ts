@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { subscribeDb } from './lib/events'
 
 export interface AppRoute {
-  page: 'library' | 'book' | 'read' | 'notes' | 'memory' | 'settings' | 'unknown'
+  page: 'library' | 'read' | 'notes' | 'memory' | 'settings' | 'unknown'
   id?: string
   query: URLSearchParams
   raw: string
@@ -23,8 +23,8 @@ export function parseHash(hash: string): AppRoute {
   if (seg.length === 0) return { page: 'library', query, raw }
   const head = seg[0]
   if (head === 'shelf' || head === 'library') return { page: 'library', query, raw }
-  if (head === 'book' && seg[1]) return { page: 'book', id: seg[1], query, raw }
-  if (head === 'read' && seg[1]) return { page: 'read', id: seg[1], query, raw }
+  // 详情页已移除：旧链接 /book/:id 直接进入阅读器
+  if ((head === 'book' || head === 'read') && seg[1]) return { page: 'read', id: seg[1], query, raw }
   if (head === 'notes') return { page: 'notes', query, raw }
   if (head === 'memory') return { page: 'memory', id: seg[1], query, raw }
   if (head === 'settings') return { page: 'settings', query, raw }

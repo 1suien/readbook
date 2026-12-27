@@ -132,8 +132,6 @@ const openReaderByTitle = async (title) => {
   await page.goto(BASE + '#/shelf', { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(() => document.querySelectorAll('.book-card').length >= 6, null, { timeout: 30000 })
   await page.locator('.book-card', { hasText: title }).first().click()
-  await page.waitForSelector('.detail-title', { timeout: 10000 })
-  await page.locator('[data-testid="start-reading"]').click()
   await page.waitForSelector('.reader-page', { timeout: 15000 })
   await page.waitForTimeout(900)
 }
@@ -267,30 +265,42 @@ async function selectPhraseInReader(phrase) {
 
 console.log('拍照中…')
 
-// ---------- 1. 首次播种，打开《慢读记》详情 ----------
+// ---------- 1. 首次播种：长按封面看「书籍信息」，再点封面直接进入阅读器 ----------
 await page.goto(BASE, { waitUntil: 'domcontentloaded' })
 await page.waitForFunction(() => document.querySelectorAll('.book-card').length >= 6, null, { timeout: 30000 })
 await page.waitForTimeout(900)
 
-await page.locator('.book-card', { hasText: '慢读记' }).first().click()
-await page.waitForSelector('.detail-title', { timeout: 10000 })
-const bookId = page.url().split('#/book/')[1]
-await page.locator('.status-seg-btn', { hasText: '在读' }).click()
+const firstCard = page.locator('.book-card', { hasText: '慢读记' }).first()
+const fcBox = await firstCard.boundingBox()
+await page.mouse.move(fcBox.x + fcBox.width / 2, fcBox.y + fcBox.height / 2)
+await page.mouse.down()
+await page.waitForTimeout(700)
+await page.mouse.up()
+await page.waitForSelector('[data-testid="book-info"]', { timeout: 8000 })
+await page.waitForTimeout(600)
+await page.locator('.bi-wrap .status-seg-btn', { hasText: '在读' }).click()
 await page.waitForTimeout(400)
-const fifth = page.locator('.star-slot').nth(4)
+const fifth = page.locator('.bi-wrap .star-slot').nth(4)
+await fifth.scrollIntoViewIfNeeded()
+await page.waitForTimeout(350)
 const fb = await fifth.boundingBox()
 await page.mouse.click(fb.x + fb.width * 0.25, fb.y + fb.height * 0.5)
 await page.waitForTimeout(500)
-await page.locator('.tag-add input').fill('重读')
-await page.locator('.tag-add button').click()
-await page.waitForTimeout(600)
-
-// ---------- 2. 阅读器：上下滑动 / 目录 / 翻页方式 / 划线 / 笔记 / 书签 / Aa / 逐句聚焦 ----------
-await page.locator('[data-testid="start-reading"]').click()
+await page.locator('.bi-wrap .tag-add input').fill('重读')
+await page.locator('.bi-wrap .tag-add button').click()
+await page.waitForTimeout(700)
+await shot('02-info-sheet', { wait: 500 })
+await page.locator('.sheet-head button.icon-btn').click()
+await page.waitForTimeout(700)
+// 点封面直接进阅读器（0.4.1 起不再有详情页）
+await firstCard.click()
 await page.waitForSelector('[data-testid="vertical-reader"]', { timeout: 15000 })
+const bookId = page.url().split('#/read/')[1].split('?')[0]
 await page.waitForTimeout(1100)
 await waitChrome()
 await shot('03-reader', { wait: 700 })
+
+// ---------- 2. 阅读器：上下滑动 / 目录 / 翻页方式 / 划线 / 笔记 / 书签 / Aa / 逐句聚焦 ----------
 
 // 目录面板跳第三章（手机为抽屉，跳转后自动收起）
 await page.locator('[data-testid="reader-toc-button"]').click()
@@ -399,12 +409,11 @@ await shot('04b-reader-companion', { wait: 500 })
 await page.locator('[data-testid="panel-close-ai"]').click()
 await page.waitForTimeout(500)
 
-// 返回详情：此时已有阅读时长、划线、书签
+// 返回书架（0.4.1 起不再有详情页）：此时已有阅读进度、划线、书签
 await readerBack()
-await page.waitForSelector('.detail-title', { timeout: 10000 })
-await page.waitForTimeout(800)
+await page.waitForTimeout(900)
 await setClean(true)
-await shot('02-detail', { full: true, wait: 900 })
+await shot('13b-shelf-after', { wait: 800 })
 await setClean(false)
 
 // 笔记页：所有书里的划线/批注/书签汇总
@@ -524,6 +533,14 @@ await page.waitForFunction(
 await page.waitForTimeout(1600)
 await waitChrome()
 await shot('14-reader-pdf', { wait: 600 })
+// 放大到 150%（缩放条 − / ＋；放大后仍可切上下滑动与打开目录）
+await page.locator('[data-testid="zoom-in"]').click()
+await page.waitForTimeout(400)
+await page.locator('[data-testid="zoom-in"]').click()
+await page.waitForTimeout(1300)
+await shot('14c-reader-pdf-zoom', { wait: 600 })
+await page.locator('[data-testid="zoom-reset"]').click()
+await page.waitForTimeout(700)
 await readerBack()
 
 // 导入带目录的测试 PDF：左侧目录按章节标题列出，可切「按页码」
@@ -538,8 +555,6 @@ await chooser.setFiles(path.resolve(root, 'tests', 'fixtures', '带目录.pdf'))
 await page.waitForFunction(() => document.querySelectorAll('.book-card').length >= 7, null, { timeout: 20000 }).catch(() => {})
 await page.waitForTimeout(800)
 await page.locator('.book-card', { hasText: '带目录' }).first().click()
-await page.waitForSelector('.detail-title', { timeout: 10000 })
-await page.locator('[data-testid="start-reading"]').click()
 await page.waitForSelector('.reader-page', { timeout: 12000 })
 await page.waitForTimeout(900)
 await setReaderFlip('vertical')
@@ -559,7 +574,7 @@ await page.waitForSelector('[data-testid="reader-panel"] .rp-outline-list', { ti
 await page.waitForTimeout(700)
 await shot('14b-reader-pdf-outline', { wait: 500 })
 await page.locator('[data-testid="panel-outline-item"]', { hasText: '第二章 灯塔' }).click()
-await page.waitForTimeout(900)
+await page.waitForTimeout(1000)
 await readerBack()
 
 // CBZ《檐下》：左右翻页翻到第 2 页（春雨）
@@ -591,8 +606,6 @@ await dpage.screenshot({ path: path.join(OUT, '17-desktop-library.png') })
 console.log('  · 18-desktop-library.png')
 
 await dpage.locator('.book-card', { hasText: '慢读记' }).first().click()
-await dpage.waitForSelector('.detail-title', { timeout: 10000 })
-await dpage.locator('[data-testid="start-reading"]').click()
 await dpage.waitForSelector('[data-testid="vertical-reader"]', { timeout: 15000 })
 await dpage.waitForTimeout(1400)
 // 宽屏：上下滑动正文 + 目录停靠在左侧
@@ -644,6 +657,6 @@ if (fs.existsSync(iconFile)) fs.copyFileSync(iconFile, path.join(OUT, 'app-icon.
 
 console.log(`\n截图完成 → ${OUT}`)
 console.log('errors:', errors.length ? errors.join('\n') : 'none')
-console.log('shelfPage.bookId:', bookId)
+console.log('readBookId:', bookId)
 await browser.close()
 aiServer.close()

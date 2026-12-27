@@ -11,6 +11,7 @@ import type { BookRow } from '../types'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icons'
 import { Modal } from '../components/Modal'
+import { BookInfoSheet } from '../components/BookInfoSheet'
 import { HomeTabs } from '../components/HomeTabs'
 
 /** 首页固定按最近阅读展示：在读优先，其余按加入时间倒序 */
@@ -32,10 +33,9 @@ export function LibraryPage() {
   const { data, loading } = useDbData(async () => await getBooks(), [])
   const [query, setQuery] = useState('')
   const [showSearch, setShowSearch] = useState(false)
-  const [moreOpen, setMoreOpen] = useState(false)
   const [progress, setProgress] = useState<ImportProgressState | null>(null)
   const [failures, setFailures] = useState<ImportFailure[] | null>(null)
-  const [diag, setDiag] = useState<string | null>(null)
+  const [infoId, setInfoId] = useState<string | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
 
   const books = data || []
@@ -64,7 +64,6 @@ export function LibraryPage() {
 
   async function handleImport() {
     if (progress) return
-    setMoreOpen(false)
     const files = await pickFiles({ multiple: true })
     if (files.length === 0) return
     setProgress({ done: 0, total: files.length, name: files[0].name, detail: null })
@@ -105,7 +104,6 @@ export function LibraryPage() {
   }
 
   async function handleSeed() {
-    setMoreOpen(false)
     const res = await ensureSeeded(true)
     if (res.imported > 0) toast(`已放回 ${res.imported} 本示例书`, 'ok')
     else if (res.failed.length > 0) toast('示例书加载失败，请稍后再试', 'error')
@@ -163,75 +161,13 @@ export function LibraryPage() {
             <button
               type="button"
               className="home-act"
-              aria-label="设置"
-              title="设置"
-              data-testid="home-settings"
+              aria-label="我的"
+              title="我的与设置"
+              data-testid="home-me"
               onClick={() => navigate('/settings')}
             >
-              <Icon name="gear" size={20} />
+              <Icon name="user" size={21} />
             </button>
-            <div className="home-more-wrap">
-              <button
-                type="button"
-                className={`home-act${moreOpen ? ' is-on' : ''}`}
-                aria-label="更多"
-                aria-haspopup="menu"
-                aria-expanded={moreOpen}
-                title="更多"
-                data-testid="home-more"
-                onClick={() => setMoreOpen((v) => !v)}
-              >
-                <Icon name="more" size={20} />
-              </button>
-              {moreOpen ? (
-                <>
-                  <div className="home-more-backdrop" onClick={() => setMoreOpen(false)} aria-hidden="true" />
-                  <div className="home-more" role="menu" aria-label="更多操作">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="home-more-item"
-                      onClick={() => {
-                        setMoreOpen(false)
-                        navigate('/settings')
-                      }}
-                    >
-                      <Icon name="download" size={16} />
-                      备份与恢复
-                    </button>
-                    <button type="button" role="menuitem" className="home-more-item" onClick={() => void handleSeed()}>
-                      <Icon name="refresh" size={16} />
-                      放回示例书
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="home-more-item"
-                      data-testid="home-diag"
-                      onClick={() => {
-                        setMoreOpen(false)
-                        setDiag(buildLayoutDiagnostics())
-                      }}
-                    >
-                      <Icon name="info" size={16} />
-                      布局诊断
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="home-more-item"
-                      onClick={() => {
-                        setMoreOpen(false)
-                        navigate('/settings')
-                      }}
-                    >
-                      <Icon name="info" size={16} />
-                      关于 readbook
-                    </button>
-                  </div>
-                </>
-              ) : null}
-            </div>
           </div>
         </div>
 
@@ -292,7 +228,7 @@ export function LibraryPage() {
         ) : (
           <div className="book-grid">
             {visible.map((b) => (
-              <BookCard key={b.id} book={b} />
+              <BookCard key={b.id} book={b} onInfo={setInfoId} />
             ))}
           </div>
         )}
@@ -335,33 +271,7 @@ export function LibraryPage() {
         </div>
       ) : null}
 
-      {diag !== null ? (
-        <Modal
-          title="布局诊断"
-          subtitle="如果首页仍然看不到书，把下面这段信息复制发给开发者"
-          onClose={() => setDiag(null)}
-          footer={
-            <>
-              <button type="button" className="btn btn-ghost" onClick={() => setDiag(null)}>
-                关闭
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                data-testid="diag-copy"
-                onClick={async () => {
-                  const ok = await copyText(diag)
-                  toast(ok ? '诊断信息已复制' : '复制失败，请长按文本手动复制', ok ? 'ok' : 'error')
-                }}
-              >
-                复制诊断信息
-              </button>
-            </>
-          }
-        >
-          <textarea className="code-area diag-text" readOnly value={diag} data-testid="diag-text" rows={12} aria-label="布局诊断信息" />
-        </Modal>
-      ) : null}
+      {infoId ? <BookInfoSheet bookId={infoId} onClose={() => setInfoId(null)} /> : null}
 
       {failures ? (
         <Modal
@@ -392,78 +302,55 @@ export function LibraryPage() {
   )
 }
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch {
-    /* 继续走兜底 */
-  }
-  try {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.style.position = 'fixed'
-    ta.style.left = '-9999px'
-    document.body.appendChild(ta)
-    ta.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(ta)
-    return ok
-  } catch {
-    return false
-  }
-}
-
-/** 首页布局诊断：出问题时让用户复制这段信息，方便远程判断内核支持与卡片尺寸 */
-function buildLayoutDiagnostics(): string {
-  const rect = (sel: string) => {
-    const el = document.querySelector(sel) as HTMLElement | null
-    if (!el) return 'null'
-    const r = el.getBoundingClientRect()
-    return `${Math.round(r.width)}x${Math.round(r.height)}@(${Math.round(r.x)},${Math.round(r.y)})`
-  }
-  const cs = (sel: string, prop: string) => {
-    const el = document.querySelector(sel) as HTMLElement | null
-    if (!el) return '-'
-    return getComputedStyle(el).getPropertyValue(prop) || '-'
-  }
-  const supports = (p: string, v: string) => {
-    try {
-      return String(CSS.supports(p, v))
-    } catch {
-      return 'n/a'
-    }
-  }
-  return [
-    'readbook 布局诊断',
-    `时间: ${new Date().toISOString()}`,
-    `viewport: ${window.innerWidth}x${window.innerHeight} dpr=${window.devicePixelRatio}`,
-    `UA: ${navigator.userAgent}`,
-    `CSS: grid=${supports('display', 'grid')} gap=${supports('gap', '1px')} aspect-ratio=${supports('aspect-ratio', '1/1')} inset=${supports('inset', '0')} dvh=${supports('height', '100dvh')} clamp=${supports('width', 'clamp(1px,2px,3px)')}`,
-    `books=${document.querySelectorAll('.book-card').length} pending=${document.querySelectorAll('.book-pending').length}`,
-    `rect page=${rect('.page')} head=${rect('.home-head')} wall=${rect('.cover-wall')} grid=${rect('.book-grid')} foot=${rect('.shelf-foot')}`,
-    `rect card=${rect('.book-card')} wrap=${rect('.book-cover-wrap')} cover=${rect('.cover')} img=${rect('.cover img')}`,
-    `grid: display=${cs('.book-grid', 'display')} cols=${cs('.book-grid', 'grid-template-columns')} gap=${cs('.book-grid', 'gap')} justify-items=${cs('.book-grid', 'justify-items')}`,
-    `card: width=${cs('.book-card', 'width')} justify-self=${cs('.book-card', 'justify-self')} display=${cs('.book-card', 'display')}`,
-    `wrap: width=${cs('.book-cover-wrap', 'width')} display=${cs('.book-cover-wrap', 'display')}`,
-    `cover: width=${cs('.cover', 'width')} height=${cs('.cover', 'height')} padding-top=${cs('.cover', 'padding-top')} display=${cs('.cover', 'display')}`,
-  ].join('\n')
-}
-
-function BookCard({ book }: { book: BookRow }) {
+function BookCard({ book, onInfo }: { book: BookRow; onInfo: (id: string) => void }) {
   const pending = !book.hasContent
   const pct = percentOf(book)
   const reading = book.hasContent && pct > 0 && pct < 100
   const tags = book.tags || []
+  const timerRef = useRef<number | null>(null)
+  const longRef = useRef(false)
+  function clearTimer() {
+    if (timerRef.current != null) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }
+  function onDown() {
+    longRef.current = false
+    clearTimer()
+    timerRef.current = window.setTimeout(() => {
+      longRef.current = true
+      timerRef.current = null
+      onInfo(book.id)
+    }, 520)
+  }
+  function onUp() {
+    clearTimer()
+  }
   return (
     <button
       type="button"
       className={`book-card${pending ? ' book-pending' : ''}`}
-      onClick={() => navigate(`/book/${book.id}`)}
-      aria-label={`${book.title}${book.author ? `，${book.author}` : ''}`}
-      title={`${book.title}${book.author ? ` · ${book.author}` : ''}`}
+      onClick={() => {
+        if (longRef.current) {
+          longRef.current = false
+          return
+        }
+        // 点封面直接进入阅读器；正文还没回到本机的书先打开书籍信息面板重新导入
+        if (book.hasContent) navigate(`/read/${book.id}`)
+        else onInfo(book.id)
+      }}
+      onPointerDown={onDown}
+      onPointerUp={onUp}
+      onPointerLeave={onUp}
+      onPointerCancel={onUp}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        onUp()
+        onInfo(book.id)
+      }}
+      aria-label={`${book.title}${book.author ? `，${book.author}` : ''}（长按查看书籍信息）`}
+      title={`${book.title}${book.author ? ` · ${book.author}` : ''}（长按查看书籍信息）`}
       data-testid="book-card"
     >
       <div className="book-cover-wrap">

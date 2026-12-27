@@ -77,12 +77,36 @@ async function openBook(title) {
   await page.waitForSelector('.book-card', { timeout: 15000 })
   await page.waitForTimeout(400)
   await page.locator('.book-card', { hasText: title }).first().click()
-  await page.waitForSelector('.detail-title', { timeout: 10000 })
+  await page.waitForSelector('.reader-page, [data-testid="book-info"]', { timeout: 12000 })
   await page.waitForTimeout(450)
+  if (await page.locator('[data-testid="book-info"]').count()) {
+    await page.locator('[data-testid="info-read"]').click()
+    await page.waitForSelector('.reader-page', { timeout: 15000 })
+    await page.waitForTimeout(450)
+  }
+}
+
+// 长按封面打开书籍信息（评分、标签、格式、作者、简介等都在这里）
+async function openInfo(title) {
+  await page.goto(BASE + '#/shelf', { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.book-card', { timeout: 15000 })
+  await page.waitForTimeout(500)
+  const card = page.locator('.book-card', { hasText: title }).first()
+  const b = await card.boundingBox()
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(700)
+  await page.mouse.up()
+  await page.waitForSelector('[data-testid="book-info"]', { timeout: 8000 })
+  await page.waitForTimeout(400)
 }
 
 async function startReading() {
-  await page.locator('[data-testid="start-reading"]').click()
+  if (await page.locator('[data-testid="book-info"]').count()) {
+    await page.locator('[data-testid="info-read"]').click()
+    await page.waitForSelector('.reader-page', { timeout: 15000 })
+    await page.waitForTimeout(450)
+  }
   await page.waitForSelector('.reader-page', { timeout: 15000 })
   await page.waitForSelector('[data-testid="vertical-reader"], .flow-content', { timeout: 12000 })
   // 默认是上下滑动；若当前偏好已经是左右翻页则保持；需要时切到左右翻页验证流式分页/目录/正文
@@ -145,9 +169,12 @@ for (const title of ['雨天札记', '四季的院子', '海边札记']) {
 }
 
 console.log('\n[2] 阅读 DOCX《雨天札记》')
-await openBook('雨天札记')
-check((await page.locator('.pill-format').innerText()).toUpperCase().includes('DOCX'), 'DOCX 格式标签')
-check((await page.locator('.detail-author').innerText()).includes('林间'), 'DOCX 详情显示作者')
+await openInfo('雨天札记')
+check((await page.locator('.bi-chips').innerText()).toUpperCase().includes('DOCX'), 'DOCX 格式标签（书籍信息）')
+check((await page.locator('.bi-meta').innerText()).includes('林间'), 'DOCX 书籍信息显示作者')
+await page.locator('[data-testid="info-read"]').click()
+await page.waitForSelector('.reader-page', { timeout: 15000 })
+await page.waitForTimeout(450)
 await startReading()
 check((await page.locator('.flow-content .r-li').count()) >= 1, 'DOCX 列表项识别为列表样式')
 await page.screenshot({ path: path.join(SHOTS, '02a-docx-first-chapter.png') })
@@ -160,12 +187,15 @@ const docxBody = await page.locator('.flow-content').innerText()
 check(docxBody.includes('灯下读旧信'), 'DOCX 正文渲染', docxBody.slice(0, 40).replace(/\n/g, ' '))
 await page.screenshot({ path: path.join(SHOTS, '02-docx-reader.png') })
 await page.locator('.r-back').click()
-await page.waitForSelector('.detail-title', { timeout: 8000 })
+await page.waitForSelector('.book-card', { timeout: 12000 })
 await page.waitForTimeout(500)
 
 console.log('\n[3] 阅读 ODT《四季的院子》')
-await openBook('四季的院子')
-check((await page.locator('.pill-format').innerText()).toUpperCase().includes('ODT'), 'ODT 格式标签')
+await openInfo('四季的院子')
+check((await page.locator('.bi-chips').innerText()).toUpperCase().includes('ODT'), 'ODT 格式标签（书籍信息）')
+await page.locator('[data-testid="info-read"]').click()
+await page.waitForSelector('.reader-page', { timeout: 15000 })
+await page.waitForTimeout(450)
 await startReading()
 await openToc()
 const odtToc = await page.locator('[data-testid="reader-panel"] .toc-list').innerText()
@@ -176,13 +206,16 @@ const odtBody = await page.locator('.flow-content').innerText()
 check(odtBody.includes('蝉声把午后拉得很长'), 'ODT 正文渲染', odtBody.slice(0, 40).replace(/\n/g, ' '))
 await page.screenshot({ path: path.join(SHOTS, '03-odt-reader.png') })
 await page.locator('.r-back').click()
-await page.waitForSelector('.detail-title', { timeout: 8000 })
+await page.waitForSelector('.book-card', { timeout: 12000 })
 await page.waitForTimeout(500)
 
 console.log('\n[4] 阅读 HTML《海边札记》')
-await openBook('海边札记')
-check((await page.locator('.pill-format').innerText()).toUpperCase().includes('HTML'), 'HTML 格式标签')
-check((await page.locator('.detail-desc').innerText()).includes('潮水与沙子'), 'HTML description 取自 meta')
+await openInfo('海边札记')
+check((await page.locator('.bi-chips').innerText()).toUpperCase().includes('HTML'), 'HTML 格式标签（书籍信息）')
+check((await page.locator('.bi-desc').innerText()).includes('潮水与沙子'), 'HTML description 取自 meta')
+await page.locator('[data-testid="info-read"]').click()
+await page.waitForSelector('.reader-page', { timeout: 15000 })
+await page.waitForTimeout(450)
 await startReading()
 await openToc()
 const htmlToc = await page.locator('[data-testid="reader-panel"] .toc-list').innerText()
@@ -194,7 +227,7 @@ check(htmlBody.includes('在沙上写了半个下午的字'), 'HTML 正文渲染
 check(htmlBody.includes('可写下的时候'), 'HTML 段落完整')
 await page.screenshot({ path: path.join(SHOTS, '04-html-reader.png') })
 await page.locator('.r-back').click()
-await page.waitForSelector('.detail-title', { timeout: 8000 })
+await page.waitForSelector('.book-card', { timeout: 12000 })
 await page.waitForTimeout(500)
 
 console.log('\n[5] 导入 PDF：显示逐页整理进度')
@@ -249,8 +282,6 @@ await page.waitForFunction(() => !document.querySelector('.import-overlay'), nul
 await page.waitForTimeout(900)
 check((await page.locator('.book-card').count()) === 11, '《带目录》导入后书架 11 本', `count=${await page.locator('.book-card').count()}`)
 await openBook('带目录')
-await page.locator('[data-testid="start-reading"]').click()
-await page.waitForSelector('.reader-page', { timeout: 12000 })
 await page.waitForTimeout(1000)
 // 翻页偏好是全局的：前面的文字书已切成左右翻页，这里先切回上下滑动再看垂直整页效果
 if ((await page.locator('.reader-page[data-flip="vertical"]').count()) === 0) {
@@ -328,7 +359,7 @@ check(
 )
 await page.screenshot({ path: path.join(SHOTS, '07-pdf-outline-paged.png') })
 await page.locator('.r-back').click()
-await page.waitForSelector('.detail-title', { timeout: 8000 })
+await page.waitForSelector('.book-card', { timeout: 12000 })
 await page.waitForTimeout(500)
 
 console.log('\n[6] 不支持的格式给出明确提示')

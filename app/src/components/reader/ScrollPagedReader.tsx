@@ -1,8 +1,8 @@
-// 上下滑动整页阅读：PDF（按需渲染画布）与 CBZ（图片）连成一条可上下滚动的长页
+// 上下滑动整页阅读：PDF（按需渲染画布）与 CBZ（图片）连成一条可上下滚动的长页；支持页面缩放（内容宽度随缩放变化）
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { CbzContent, PdfContent } from '../../types'
-import { openPdf, renderPdfPage } from '../../lib/pdf'
+import { isAbortError, openPdf, renderPdfPage } from '../../lib/pdf'
 import { clamp } from '../../lib/util'
 import type { ReaderJump, ReaderState } from './types'
 import type { PagedReaderHandle } from './PagedReader'
@@ -12,6 +12,7 @@ export interface ScrollPagedReaderProps {
   initialPage: number
   jump: ReaderJump | null
   onState: (s: ReaderState) => void
+  zoom?: number
 }
 
 const GAP = 14
@@ -22,15 +23,17 @@ export const ScrollPagedReader = forwardRef<PagedReaderHandle, ScrollPagedReader
   props,
   ref,
 ) {
-  const { content, initialPage, jump, onState } = props
+  const { content, initialPage, jump, onState, zoom = 1 } = props
   const kind = content.kind
   const pageCount = kind === 'pdf' ? content.pageCount : content.pages.length
+  const z = clamp(zoom, 1, 3)
   const [page, setPage] = useState(() => clamp(initialPage, 0, Math.max(0, pageCount - 1)))
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [urls, setUrls] = useState<string[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [retryTick, setRetryTick] = useState(0)
   const [trackW, setTrackW] = useState(0)
+  const [canvasGen, setCanvasGen] = useState(0)
   const [ratios, setRatios] = useState<Record<number, number>>({})
   const [defaultRatio, setDefaultRatio] = useState(kind === 'cbz' ? CBZ_RATIO : PDF_RATIO)
   const [visible, setVisible] = useState<Record<number, boolean>>({})
@@ -38,21 +41,26 @@ export const ScrollPagedReader = forwardRef<PagedReaderHandle, ScrollPagedReader
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const trackRef = useRef<HTMLDivElement | null>(null)
   const pageRefs = useRef<(HTMLDivElement | null)[]>([])
-  const canvasRefs = useRef<Record<number, HTMLCanvasElement | null>>({})
   const topsRef = useRef<number[]>([])
-  const renderedRef = useRef<Record<number, boolean>>({})
+  const renderedRef = useRef<Record<number, string>>({})
+  const runSeqRef = useRef(0)
   const pageRef = useRef(page)
   pageRef.current = page
+  const zoomRef = useRef(z)
+  zoomRef.current = z
   const onStateRef = useRef(onState)
   onStateRef.current = onState
   const processedJumpRef = useRef(0)
   const didInitialRef = useRef(false)
   const scrollRafRef = useRef<number | null>(null)
+  const didZoomRef = useRef(z)
 
   const ready = kind === 'pdf' ? Boolean(doc) : urls.length > 0
   const ratioOf = useCallback((i: number) => ratios[i] || defaultRatio, [ratios, defaultRatio])
+  // 缩放后的内容宽度（基准宽度 × 缩放；宽度变大后可横向滚动 / 平移）
+  const contentW = trackW > 0 ? Math.round(trackW * z) : 0
 
-  // ---- 轨道宽度 ----
+  // ---- 轨道基准宽度 ----
   useEffect(() => {
     const el = scrollerRef.current
     if (!el) return
@@ -159,11 +167,11 @@ export const ScrollPagedReader = forwardRef<PagedReaderHandle, ScrollPagedReader
     topsRef.current = []
   }, [])
 
-  // 高度 / 比例 / 宽度变化后重算
+  // 高度 / 比例 / 宽度 / 缩放变化后重算
   useLayoutEffect(() => {
-    if (!ready || trackW < 100) return
+    if (!ready || contentW < 100) return
     measureTops()
-  }, [ready, trackW, ratios, urls, pageCount, kind, measureTops])
+  }, [ready, contentW, ratios, urls, pageCount, kind, measureTops])
 
   // ---- 可见页（PDF 懒渲染，远离视口的画布不占内存） ----
   useEffect(() => {
@@ -204,50 +212,73 @@ export const ScrollPagedReader = forwardRef<PagedReaderHandle, ScrollPagedReader
       if (el) io.observe(el)
     }
     return () => io.disconnect()
-  }, [kind, doc, pageCount, ready, trackW])
+  }, [kind, doc, pageCount, ready, contentW])
 
-  // ---- PDF：渲染可见页 ----
+  // 内容宽度（缩放）变化或重试时：让每页换一块新画布、清除已画标记，避免同一 canvas 并发渲染
   useEffect(() => {
-    if (kind !== 'pdf' || !doc || trackW < 100) return
+    renderedRef.current = {}
+    setCanvasGen((n) => n + 1)
+    setVisible((prev) => (Object.keys(prev).length ? { ...prev } : prev))
+  }, [contentW, retryTick])
+
+  // ---- PDF：渲染可见页（先画到临时画布再拷贝到页面画布；旧任务可取消） ----
+  useEffect(() => {
+    if (kind !== 'pdf' || !doc || contentW < 100) return
     let cancelled = false
-    const dpr = Math.min(1.6, window.devicePixelRatio || 1)
+    const ac = new AbortController()
+    const myRun = ++runSeqRef.current
+    const stale = () => cancelled || ac.signal.aborted || myRun !== runSeqRef.current
+    const genKey = `${contentW}:${retryTick}`
+    const dpr0 = Math.min(2, window.devicePixelRatio || 1)
+    const pxW = Math.min(1900, contentW * dpr0)
+    const dprUse = Math.max(0.6, Math.min(3, pxW / contentW))
     const run = async () => {
       const keys = Object.keys(visible)
         .map(Number)
         .sort((a, b) => a - b)
       for (const i of keys) {
-        if (cancelled) return
+        if (stale()) return
         if (i < 0 || i >= pageCount) continue
-        const canvas = canvasRefs.current[i]
-        if (!canvas || renderedRef.current[i]) continue
-        renderedRef.current[i] = true
+        const canvas = pageRefs.current[i]?.querySelector('canvas.page-canvas') as HTMLCanvasElement | null
+        if (!canvas || canvas.dataset.gen !== genKey || renderedRef.current[i] === genKey) continue
+        const scratch = document.createElement('canvas')
         try {
           const p = await doc.getPage(i + 1)
           const base = p.getViewport({ scale: 1 })
           const ratio = base.width > 0 ? base.height / base.width : PDF_RATIO
           p.cleanup()
-          if (cancelled) return
+          if (stale()) return
           setRatios((prev) => (Math.abs((prev[i] || 0) - ratio) < 0.001 ? prev : { ...prev, [i]: ratio }))
-          await renderPdfPage(doc, i + 1, canvas, trackW, dpr)
+          await renderPdfPage(doc, i + 1, scratch, contentW, dprUse, ac.signal)
+          if (stale()) return
+          const target = pageRefs.current[i]?.querySelector('canvas.page-canvas') as HTMLCanvasElement | null
+          // 只用最新一次渲染结果：目标画布被换掉（key 变化）时放弃旧结果，等下一次重绘
+          if (!target || target.dataset.gen !== genKey) continue
+          target.width = scratch.width
+          target.height = scratch.height
+          target.style.width = `${contentW}px`
+          target.style.height = `${Math.round(contentW * ratio)}px`
+          const ctx = target.getContext('2d', { alpha: false })
+          if (ctx) ctx.drawImage(scratch, 0, 0)
+          renderedRef.current[i] = genKey
         } catch (e: any) {
-          renderedRef.current[i] = false
-          if (!cancelled) setErr(e?.message ? `这一页没能画出来：${e.message}` : '这一页没能画出来')
+          if (!stale() && !isAbortError(e)) {
+            setErr(e?.message ? `这一页没能画出来：${e.message}` : '这一页没能画出来')
+          }
+        } finally {
+          scratch.width = 0
+          scratch.height = 0
         }
       }
     }
     void run()
     return () => {
       cancelled = true
+      ac.abort()
     }
-  }, [visible, doc, trackW, kind, pageCount])
+  }, [visible, doc, contentW, kind, pageCount, retryTick])
 
-  // 重启 / 宽度变化时重画
-  useEffect(() => {
-    renderedRef.current = {}
-    setVisible((prev) => (Object.keys(prev).length ? { ...prev } : prev))
-  }, [doc, trackW, retryTick])
-
-  // 离开视口的画布已卸载，下次进入时允许重画
+  // 离开发视口的画布已卸载，下次进入时允许重画
   useEffect(() => {
     for (const key of Object.keys(renderedRef.current)) {
       if (!visible[Number(key)]) delete renderedRef.current[Number(key)]
@@ -297,6 +328,9 @@ export const ScrollPagedReader = forwardRef<PagedReaderHandle, ScrollPagedReader
       const max = Math.max(0, sc.scrollHeight - sc.clientHeight)
       const top = clamp((tops[targetPage] ?? base) - base, 0, max)
       sc.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' })
+      // 放大后内容比视口宽：横向居中
+      const maxLeft = Math.max(0, sc.scrollWidth - sc.clientWidth)
+      if (maxLeft > 0) sc.scrollLeft = maxLeft / 2
       setPage(targetPage)
     },
     [measureTops, pageCount],
@@ -312,10 +346,24 @@ export const ScrollPagedReader = forwardRef<PagedReaderHandle, ScrollPagedReader
     [pageCount, scrollToPage],
   )
 
+  // 缩放变化：保持当前页可见（重排后回到当前页顶部），并滚动到 140 / 420ms 校正
+  useEffect(() => {
+    if (didZoomRef.current === z) return
+    didZoomRef.current = z
+    if (!ready || contentW < 100) return
+    const p = pageRef.current
+    const t1 = window.setTimeout(() => scrollToPage(p), 140)
+    const t2 = window.setTimeout(() => scrollToPage(p), 420)
+    return () => {
+      window.clearTimeout(t1)
+      window.clearTimeout(t2)
+    }
+  }, [z, ready, contentW, scrollToPage])
+
   // ---- 初始定位 ----
   useEffect(() => {
     if (didInitialRef.current) return
-    if (!ready || trackW < 100) return
+    if (!ready || contentW < 100) return
     const run = () => {
       if (didInitialRef.current) return
       didInitialRef.current = true
@@ -331,15 +379,15 @@ export const ScrollPagedReader = forwardRef<PagedReaderHandle, ScrollPagedReader
       window.clearTimeout(t1)
       window.clearTimeout(t2)
     }
-  }, [ready, trackW, initialPage, jumpTo, scrollToPage])
+  }, [ready, contentW, initialPage, jumpTo, scrollToPage])
 
   // ---- 外部跳转（目录 / 搜索 / 书签 / 出处） ----
   useEffect(() => {
     if (!jump || processedJumpRef.current === jump.nonce) return
-    if (!ready || trackW < 100) return
+    if (!ready || contentW < 100) return
     processedJumpRef.current = jump.nonce
     if (jump.page != null) jumpTo(jump.page)
-  }, [jump, ready, trackW, jumpTo])
+  }, [jump, ready, contentW, jumpTo])
 
   // ---- 上报状态 ----
   useEffect(() => {
@@ -378,16 +426,20 @@ export const ScrollPagedReader = forwardRef<PagedReaderHandle, ScrollPagedReader
 
   // 每页高度（PDF 用比例算；CBZ 用图片自然比例，未加载时用 2/2.9 占位）
   const pageHeights = useMemo(() => {
-    if (trackW < 40) return [] as number[]
+    if (contentW < 40) return [] as number[]
     const list: number[] = []
-    for (let i = 0; i < pageCount; i++) list.push(Math.round(trackW * ratioOf(i)))
+    for (let i = 0; i < pageCount; i++) list.push(Math.round(contentW * ratioOf(i)))
     return list
-  }, [pageCount, ratioOf, trackW])
+  }, [pageCount, ratioOf, contentW])
 
   return (
-    <div className={`paged-reader scroll-paged scroll-${kind}`} data-kind={kind} data-testid="vertical-paged-reader">
+    <div
+      className={`paged-reader scroll-paged scroll-${kind}${z > 1.001 ? ' is-zoomed' : ''}`}
+      data-kind={kind}
+      data-testid="vertical-paged-reader"
+    >
       <div className="vp-scroller" ref={scrollerRef} onScroll={onScroll}>
-        <div className="vp-track" ref={trackRef} style={{ width: trackW ? `${trackW}px` : undefined }}>
+        <div className="vp-track" ref={trackRef} style={{ width: contentW ? `${contentW}px` : undefined }}>
           {ready
             ? Array.from({ length: pageCount }, (_, i) => (
                 <div
@@ -403,9 +455,8 @@ export const ScrollPagedReader = forwardRef<PagedReaderHandle, ScrollPagedReader
                     <>
                       {visible[i] && doc ? (
                         <canvas
-                          ref={(el) => {
-                            canvasRefs.current[i] = el
-                          }}
+                          key={`${i}-${canvasGen}`}
+                          data-gen={`${contentW}:${retryTick}`}
                           className="page-canvas"
                           data-testid="pdf-canvas"
                           aria-label={`第 ${i + 1} 页`}
@@ -461,6 +512,7 @@ export const ScrollPagedReader = forwardRef<PagedReaderHandle, ScrollPagedReader
             onClick={() => {
               setErr(null)
               markDirty()
+              renderedRef.current = {}
               setRetryTick((t) => t + 1)
             }}
           >

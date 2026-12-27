@@ -174,9 +174,10 @@ const homeTabs = src('src/components/HomeTabs.tsx')
 check(homeTabs.includes('书架') && homeTabs.includes('笔记') && homeTabs.includes('伴读'), '首页标签为书架/笔记/伴读')
 const libraryPage = src('src/pages/LibraryPage.tsx')
 check(homeTabs.includes('data-testid="home-tabs"') && libraryPage.includes('HomeTabs'), '首页顶栏挂载分区标签')
-for (const id of ['home-search', 'import-button', 'home-settings', 'home-more']) {
+for (const id of ['home-search', 'import-button', 'home-me']) {
   check(libraryPage.includes(`data-testid="${id}"`), `首页顶栏提供 ${id}`)
 }
+check(!libraryPage.includes('home-settings') && !libraryPage.includes('home-more'), '首页顶栏移除设置与更多（收进「我的」）')
 check(!libraryPage.includes('home-filter') && !libraryPage.includes('shelf-filters') && !libraryPage.includes('sort-select'), '首页已移除筛选/排序图标与抽屉（顶栏 4 个图标）')
 check(!libraryPage.includes('home-stats') && !libraryPage.includes('computeStats') && !libraryPage.includes('todayLine'), '首页已移除阅读统计入口与脚注统计')
 check(libraryPage.includes('已经在书架上了') && libraryPage.includes('setQuery(\'\')'), '重复导入提示与导入后清空搜索已处理')
@@ -199,7 +200,7 @@ check(!src('src/styles.css').includes('home-stats') && !src('src/styles.css').in
 // 0.4.0：目录按钮置左、PDF 标题目录、上下滑动
 const topLeft = readerPage.indexOf('r-top-left')
 const tocBtn = readerPage.indexOf('data-testid="reader-toc-button"')
-const heading = readerPage.indexOf('className="r-heading"')
+const heading = readerPage.indexOf('r-heading-btn')
 check(topLeft > 0 && tocBtn > topLeft && tocBtn < heading, '阅读器目录按钮移到顶栏左侧（返回键旁）')
 check(readerPage.includes("title=\"目录\"") && !readerPage.includes("title={isFlow ? '目录' : '页码'}"), '目录按钮标题固定为「目录」')
 check(readerPage.includes('VerticalReader') && readerPage.includes('ScrollPagedReader') && readerPage.includes('data-flip={readerPrefs.flip}'), '阅读器按翻页方式接入上下滑动读者（文字流 + 整页）')
@@ -216,10 +217,53 @@ check(!src('src/App.tsx').includes('home-shell'), '外壳不再区分首页/其�
 check(styles.includes('padding-top: 145%') && !styles.includes('aspect-ratio') && !styles.includes('container-type') && !styles.includes('cqw'), '封面用 padding 占位，不依赖 aspect-ratio / 容器查询（兼容旧 WebView）')
 check(!/inset:\s*0/.test(styles), '样式不使用 inset 简写（兼容旧 WebView）')
 check(styles.includes('0.3.2') && styles.includes('justify-self: stretch') && /\.book-cover-wrap \{\s*width: 100%;/.test(styles), '封面墙卡片显式撑满列宽（旧 WebView 网格项不拉伸时的兜底）')
-check(libraryPage.includes('buildLayoutDiagnostics') && libraryPage.includes('data-testid="home-diag"') && libraryPage.includes('diag-text'), '首页「更多」提供布局诊断信息')
+const settingsSrc = src('src/pages/SettingsPage.tsx')
+check(
+  settingsSrc.includes('buildLayoutDiagnostics') &&
+    settingsSrc.includes('data-testid="open-diag"') &&
+    settingsSrc.includes('diag-text') &&
+    !libraryPage.includes('home-diag') &&
+    src('src/lib/diag.ts').includes('buildLayoutDiagnostics'),
+  '布局诊断移入「我的」页，首页不再有「更多」菜单'
+)
 check(styles.includes('min-height: 100vh') && styles.includes('min-height: 100dvh'), 'dvh 提供 vh 回退')
 check(/\.app-nav \{\s*display: none;/.test(styles) && styles.includes('.page-top'), '宽屏隐藏左侧栏，提供顶栏样式')
 check(src('src/lib/pdf.ts').includes('onProgress') && libraryPage.includes('import-page-progress') && libraryPage.includes('正在整理正文'), 'PDF 导入显示逐页整理进度')
+
+// 0.4.1：点书直进阅读器并移除详情页；顶栏居中；整页缩放；PDF 渲染并发修复
+check(!fs.existsSync(path.join(root, 'src/pages/BookDetailPage.tsx')), '已删除书籍详情页组件')
+check(!appSrc0.includes('BookDetailPage') && !appSrc0.includes("page: 'book'"), '路由与导航中移除详情页')
+check(!src('src/hooks.ts').includes("page: 'book'") && src('src/hooks.ts').includes('book') && src('src/hooks.ts').includes("page: 'read'"), '旧 /book/:id 链接兼容直达阅读器')
+check(libraryPage.includes('BookInfoSheet') && libraryPage.includes('onInfo') && !libraryPage.includes('`/book/${'), '封面点击进入阅读器，信息面板代替详情页')
+check(libraryPage.includes("hasContent") && libraryPage.includes("navigate(`/read/"), '有正文的书点封面直接进入阅读器')
+const infoSheet = src('src/components/BookInfoSheet.tsx')
+check(
+  infoSheet.includes('data-testid="book-info"') &&
+    infoSheet.includes('data-testid="info-edit"') &&
+    infoSheet.includes('data-testid="info-delete"') &&
+    infoSheet.includes('RatingStars') &&
+    infoSheet.includes('TagEditor') &&
+    infoSheet.includes('updateBookStatus') &&
+    infoSheet.includes('updateBookMeta'),
+  '书籍信息面板承接评分/标签/状态/编辑/移出书架'
+)
+check(readerPage.includes('reader-info') && readerPage.includes('BookInfoSheet'), '阅读器顶栏书名按钮可打开书籍信息面板')
+check(styles.includes('.r-heading-btn') && styles.includes('.r-top-left {\n  gap: 10px;'), '顶栏返回与目录间距加大、书名按钮居中')
+check(!readerPage.includes('/book/'), '阅读器内不再链接到详情页')
+check(!src('src/pages/NotesPage.tsx').includes('/book/') && !src('src/components/CompanionChat.tsx').includes('/book/'), '笔记与伴读的书籍链接改为进入阅读器')
+check(readerPage.includes('zoom-chip') && readerPage.includes('data-testid="zoom-in"') && readerPage.includes('data-testid="zoom-out"') && readerPage.includes('data-testid="zoom-reset"'), '整页阅读提供缩放条（− / % / ＋ / 1:1）')
+check(readerPage.includes('zoom={zoom}') && readerPage.includes('pinchRef') && readerPage.includes("addEventListener('touchmove'"), '整页阅读支持双指捏合缩放')
+check(readerPage.includes('e.ctrlKey') && readerPage.includes('setZoom'), '桌面支持 Ctrl+滚轮缩放与双击缩放')
+check(styles.includes('.zoom-chip') && styles.includes('.paged-inner') && styles.includes('transform: translate3d'), '样式包含缩放浮条与平移容器')
+check(src('src/components/reader/PagedReader.tsx').includes('zoom?: number') && src('src/components/reader/PagedReader.tsx').includes('paged-inner'), '左右翻页读者支持缩放平移')
+check(src('src/components/reader/ScrollPagedReader.tsx').includes('zoom?: number') && src('src/components/reader/ScrollPagedReader.tsx').includes('contentW'), '上下滑动整页读者支持缩放')
+const prSrc = src('src/components/reader/PagedReader.tsx')
+const sprSrc = src('src/components/reader/ScrollPagedReader.tsx')
+const pdfSrc = src('src/lib/pdf.ts')
+check(prSrc.includes('scratch') && prSrc.includes('isAbortError') && prSrc.includes('ac.abort()'), '左右翻页读者先画到临时画布、可取消渲染（修并发渲染报错）')
+check(sprSrc.includes('AbortController') && sprSrc.includes('isAbortError') && sprSrc.includes('canvasGen') && sprSrc.includes('data-gen'), '上下滑动整页读者使用新画布与可取消渲染（修目录打开时报错）')
+check(pdfSrc.includes('signal?: AbortSignal') && pdfSrc.includes('abortError') && pdfSrc.includes('task?.cancel()'), 'PDF 渲染任务支持取消')
+check(styles.includes('.vp-scroller {\n  overflow: auto;') || styles.includes('.paged-reader.scroll-paged .vp-scroller {\n  overflow: auto;'), '整页滑动在放大后允许横向滚动')
 
 const notesPage = src('src/pages/NotesPage.tsx')
 check(notesPage.includes('全部') && notesPage.includes('划线') && notesPage.includes('笔记') && notesPage.includes('书签'), '笔记页按划线/笔记/书签汇总')

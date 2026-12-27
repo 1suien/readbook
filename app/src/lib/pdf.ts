@@ -173,14 +173,36 @@ export async function extractPdfInfo(
 }
 
 /** 把 PDF 第 pageNumber 页画到 canvas 上，返回渲染后的 CSS 尺寸 */
+function abortError(): Error {
+  const err = new Error('渲染已取消')
+  err.name = 'AbortError'
+  return err
+}
+
+export function isAbortError(e: unknown): boolean {
+  const name = (e as { name?: string } | null)?.name
+  return name === 'AbortError' || name === 'RenderingCancelledException'
+}
+
+/**
+ * 把 PDF 某一页画到 canvas 上。可传入 AbortSignal 取消正在进行的渲染。
+ * 注意：pdf.js 同一块 canvas 上不允许并发 render；调用方变更宽度/页码时应先取消旧任务，
+ * 或者像本项目这样先画到临时 canvas 再拷贝到可见 canvas。
+ */
 export async function renderPdfPage(
   doc: PDFDocumentProxy,
   pageNumber: number,
   canvas: HTMLCanvasElement,
   cssWidth: number,
   dpr = Math.min(2, window.devicePixelRatio || 1),
+  signal?: AbortSignal,
 ): Promise<{ width: number; height: number }> {
+  if (signal?.aborted) throw abortError()
   const page = await doc.getPage(pageNumber)
+  if (signal?.aborted) {
+    page.cleanup()
+    throw abortError()
+  }
   const base = page.getViewport({ scale: 1 })
   const scale = cssWidth / base.width
   const viewport = page.getViewport({ scale })
@@ -189,16 +211,36 @@ export async function renderPdfPage(
   canvas.style.width = `${Math.floor(viewport.width)}px`
   canvas.style.height = `${Math.floor(viewport.height)}px`
   const ctx = canvas.getContext('2d', { alpha: false })
-  if (!ctx) throw new Error('无法创建画布')
+  if (!ctx) {
+    page.cleanup()
+    throw new Error('无法创建画布')
+  }
+  let task: { cancel: () => void; promise: Promise<void> } | null = null
+  const onAbort = () => {
+    try {
+      task?.cancel()
+    } catch {
+      /* 已结束的渲染无法取消，忽略 */
+    }
+  }
+  signal?.addEventListener('abort', onAbort, { once: true })
   ctx.save()
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  await page.render({
-    canvasContext: ctx,
-    viewport,
-    transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
-  } as any).promise
-  ctx.restore()
-  page.cleanup()
+  try {
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    task = page.render({
+      canvasContext: ctx,
+      viewport,
+      transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
+    } as any) as unknown as { cancel: () => void; promise: Promise<void> }
+    await task.promise
+  } catch (e) {
+    if (signal?.aborted || isAbortError(e)) throw abortError()
+    throw e
+  } finally {
+    signal?.removeEventListener('abort', onAbort)
+    ctx.restore()
+    page.cleanup()
+  }
   return { width: Math.floor(viewport.width), height: Math.floor(viewport.height) }
 }

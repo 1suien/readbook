@@ -67,8 +67,6 @@ async function openReaderFromBook(title) {
   await page.goto(BASE + '#/shelf', { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('.book-card', { timeout: 20000 })
   await page.locator('.book-card', { hasText: title }).first().click()
-  await page.waitForSelector('.detail-title', { timeout: 10000 })
-  await page.locator('[data-testid="start-reading"]').click()
   await page.waitForSelector('.reader-page', { timeout: 15000 })
 }
 
@@ -211,12 +209,34 @@ await page.reload({ waitUntil: 'domcontentloaded' })
 await page.waitForFunction(() => document.querySelectorAll('.book-card').length >= 6, null, { timeout: 20000 })
 await page.waitForTimeout(600)
 
-// 首页「更多」里有布局诊断入口
-await page.locator('[data-testid="home-more"]').click()
-await page.waitForTimeout(300)
-check((await page.locator('[data-testid="home-diag"]').count()) === 1, '首页「更多」菜单包含布局诊断')
-await page.locator('[data-testid="home-more"]').click()
-await page.waitForTimeout(250)
+// 首页顶栏只保留 搜索 / 导入 / 我的；设置与更多已收进「我的」
+check(
+  (await page.locator('[data-testid="home-more"]').count()) === 0 && (await page.locator('[data-testid="home-settings"]').count()) === 0,
+  '首页顶栏不再有设置与更多图标',
+)
+check(
+  (await page.locator('[data-testid="home-search"]').count()) === 1 &&
+    (await page.locator('[data-testid="import-button"]').count()) === 1 &&
+    (await page.locator('[data-testid="home-me"]').count()) === 1,
+  '首页顶栏为 搜索 / 导入 / 我的 三个入口',
+)
+// 布局诊断收进「我的」
+await page.locator('[data-testid="home-me"]').click()
+await page.waitForSelector('.settings-page', { timeout: 8000 })
+await page.waitForTimeout(600)
+await page.locator('[data-testid="open-diag"]').click()
+await page.waitForSelector('[data-testid="diag-text"]', { timeout: 5000 })
+const diagText = await page.locator('[data-testid="diag-text"]').inputValue()
+check(
+  diagText.includes('viewport') && diagText.includes('rect card=') && diagText.includes('cover:'),
+  '我的页布局诊断可打开并包含关键布局信息',
+  diagText.slice(0, 70),
+)
+await page.locator('.modal-head button.icon-btn').click()
+await page.waitForTimeout(400)
+await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+await page.waitForFunction(() => document.querySelectorAll('.book-card').length >= 6, null, { timeout: 15000 })
+await page.waitForTimeout(600)
 
 // 搜索；首页不再提供筛选/排序图标与抽屉
 check((await page.locator('[data-testid="home-filter"]').count()) === 0, '首页顶栏没有筛选/排序入口')
@@ -268,38 +288,50 @@ if (importOk) {
   check(n2 === 7, '重复导入同一文件不新增书', `实际 ${n2}`)
 }
 
-console.log('\n[3] 书籍详情：状态 / 评分 / 标签 / 编辑信息')
-await page.locator('.book-card', { hasText: '慢读记' }).click()
-await page.waitForSelector('.detail-title', { timeout: 8000 })
-check((await page.locator('.detail-title').innerText()).includes('慢读记'), '进入《慢读记》详情')
-await page.locator('.status-seg-btn', { hasText: '在读' }).click()
+console.log('\n[3] 书籍信息：状态 / 评分 / 标签 / 编辑信息（封面长按）')
+const dCard = page.locator('.book-card', { hasText: '慢读记' }).first()
+const dBox = await dCard.boundingBox()
+await page.mouse.move(dBox.x + dBox.width / 2, dBox.y + dBox.height / 2)
+await page.mouse.down()
+await page.waitForTimeout(700)
+await page.mouse.up()
+await page.waitForSelector('[data-testid="book-info"]', { timeout: 8000 })
+await page.waitForTimeout(400)
+check((await page.locator('.bi-title').innerText()).includes('慢读记'), '长按封面打开《慢读记》书籍信息')
+await page.locator('.bi-wrap .status-seg-btn', { hasText: '在读' }).click()
 await page.waitForTimeout(500)
-check((await page.locator('.pill-status').innerText()) === '在读', '状态改为“在读”')
+check((await page.locator('.bi-wrap .pill-status').innerText()) === '在读', '状态改为“在读”')
 // 评分：第 3 颗星右半 → 3.0
-const third = page.locator('.star-slot').nth(2)
-const box = await third.boundingBox()
-await page.mouse.click(box.x + box.width * 0.8, box.y + box.height * 0.5)
+const third = page.locator('.bi-wrap .star-slot').nth(2)
+await third.scrollIntoViewIfNeeded()
+await page.waitForTimeout(350)
+const starBox = await third.boundingBox()
+await page.mouse.click(starBox.x + starBox.width * 0.8, starBox.y + starBox.height * 0.5)
 await page.waitForTimeout(600)
-check((await page.locator('.rating-value').innerText()).includes('3.0'), '评分设为 3.0 分', await page.locator('.rating-value').innerText())
+check(
+  (await page.locator('.bi-wrap .rating-value').innerText()).includes('3.0'),
+  '评分设为 3.0 分',
+  await page.locator('.bi-wrap .rating-value').innerText(),
+)
 // 标签
-await page.locator('.tag-add input').fill('重读')
-await page.locator('.tag-add button').click()
+await page.locator('.bi-wrap .tag-add input').fill('重读')
+await page.locator('.bi-wrap .tag-add button').click()
 await page.waitForTimeout(600)
-check((await page.locator('.tag-chip').count()) === 1, '添加标签“重读”')
+check((await page.locator('.bi-wrap .tag-chip').count()) === 1, '添加标签“重读”')
 // 编辑信息
-await page.locator('.detail-actions .btn-text', { hasText: '编辑信息' }).click()
+await page.locator('[data-testid="info-edit"]').click()
 await page.waitForSelector('.modal-card', { timeout: 5000 })
 await page.locator('.modal-card textarea').fill('五篇关于阅读与记忆的随笔，适合夜里慢慢读。')
 await page.locator('.modal-foot .btn-primary').click()
 await page.waitForTimeout(900)
-check((await page.locator('.detail-desc').innerText()).includes('夜里慢慢读'), '编辑简介保存成功')
-await page.screenshot({ path: path.join(SHOTS, '03-detail.png') })
+check((await page.locator('.bi-desc').innerText()).includes('夜里慢慢读'), '编辑简介保存成功')
+await page.screenshot({ path: path.join(SHOTS, '03-info-sheet.png') })
 const bookRow = (await dbRows('books')).find((b) => b.title === '慢读记')
-check(bookRow && bookRow.status === 'reading' && bookRow.rating === 3 && bookRow.tags.includes('重读'), '详情修改已写入 IndexedDB')
+check(bookRow && bookRow.status === 'reading' && bookRow.rating === 3 && bookRow.tags.includes('重读'), '书籍信息修改已写入 IndexedDB')
 check(bookRow && bookRow.description.includes('夜里慢慢读'), '简介已写入 IndexedDB')
 
 console.log('\n[4] 文字书阅读器')
-await page.locator('[data-testid="start-reading"]').click()
+await page.locator('[data-testid="info-read"]').click()
 await page.waitForSelector('[data-testid="vertical-reader"]', { timeout: 15000 })
 await page.waitForTimeout(900)
 const rp = page.locator('[data-testid="reader-page"]')
@@ -470,26 +502,34 @@ if (hasHl) {
 // 阅读计时（等 3 秒，随后离开时结算）
 await page.waitForTimeout(3500)
 await readerBack()
-await page.waitForSelector('.detail-title', { timeout: 8000 })
-await page.waitForTimeout(500)
+await page.waitForSelector('.book-card', { timeout: 15000 })
+await page.waitForTimeout(700)
 const afterRead = (await dbRows('books')).find((b) => b.title === '慢读记')
 check(afterRead && afterRead.readSeconds > 0, '离开阅读器后累计阅读时长 > 0', `readSeconds=${afterRead && afterRead.readSeconds}`)
 check(afterRead && afterRead.progress && afterRead.progress.chapterId, '阅读进度已保存', JSON.stringify(afterRead && afterRead.progress || null).slice(0, 120))
-const startLabel = await page.locator('[data-testid="start-reading"]').innerText()
-check(startLabel.includes('继续阅读'), '详情按钮变为“继续阅读”', startLabel)
-check((await page.locator('.pill-soft').innerText()).includes('已读'), '详情显示“已读 X%”')
-await page.screenshot({ path: path.join(SHOTS, '13-detail-after-reading.png') })
+check(
+  (await page.locator('.book-card', { hasText: '慢读记' }).locator('.book-progress').count()) === 1,
+  '书架封面底部显示阅读进度',
+)
+await page.screenshot({ path: path.join(SHOTS, '13-shelf-after-reading.png') })
 
-// 刷新后偏好与详情保持
+// 刷新后信息保持：长按封面再打开书籍信息
 await page.reload({ waitUntil: 'domcontentloaded' })
-await page.waitForSelector('.detail-title', { timeout: 10000 })
+await page.waitForSelector('.book-card', { timeout: 15000 })
+await page.waitForTimeout(800)
+const dCard2 = page.locator('.book-card', { hasText: '慢读记' }).first()
+const dBox2 = await dCard2.boundingBox()
+await page.mouse.move(dBox2.x + dBox2.width / 2, dBox2.y + dBox2.height / 2)
+await page.mouse.down()
 await page.waitForTimeout(700)
-check((await page.locator('.detail-title').innerText()).includes('慢读记'), '刷新后停留在详情')
-check((await page.locator('.pill-status').innerText()) === '在读', '刷新后状态保持“在读”')
-check((await page.locator('.rating-value').innerText()).includes('3.0'), '刷新后评分保持')
-check((await page.locator('.tag-chip').count()) === 1, '刷新后标签保持')
-const detMarks = await page.locator('.detail-page .mark-item').count()
-check(detMarks >= 2, '详情页列出划线/书签', `count=${detMarks}`)
+await page.mouse.up()
+await page.waitForSelector('[data-testid="book-info"]', { timeout: 8000 })
+await page.waitForTimeout(400)
+check((await page.locator('.bi-wrap .pill-status').innerText()) === '在读', '刷新后状态保持“在读”')
+check((await page.locator('.bi-wrap .rating-value').innerText()).includes('3.0'), '刷新后评分保持')
+check((await page.locator('.bi-wrap .tag-chip').count()) === 1, '刷新后标签保持')
+await page.locator('.sheet-head button.icon-btn').click()
+await page.waitForTimeout(500)
 
 console.log('\n[5] 阅读记忆（本机摘录）')
 await page.goto(BASE + '#/memory', { waitUntil: 'domcontentloaded' })

@@ -7,7 +7,6 @@ import { ensureSeeded } from './lib/seeds'
 import { Toasts } from './components/Modal'
 import { Icon, type IconName } from './components/Icons'
 import { LibraryPage } from './pages/LibraryPage'
-import { BookDetailPage } from './pages/BookDetailPage'
 import { ReaderPage } from './pages/ReaderPage'
 import { NotesPage } from './pages/NotesPage'
 import { MemoryPage } from './pages/MemoryPage'
@@ -67,15 +66,11 @@ export default function App() {
       }
       const route = parseHash(window.location.hash)
       if (route.page === 'read' && route.id) {
-        navigate(`/book/${route.id}`)
+        navigate('/shelf')
         return
       }
       if (route.page === 'memory' && route.id) {
         navigate('/memory')
-        return
-      }
-      if (route.page === 'book') {
-        navigate('/shelf')
         return
       }
       if (route.page === 'notes' || route.page === 'memory' || route.page === 'settings' || route.page === 'unknown') {
@@ -102,16 +97,12 @@ export default function App() {
     )
   }
 
-  const active: NavItem['page'] | null =
-    route.page === 'book' ? 'library' : route.page === 'unknown' ? null : (route.page as NavItem['page'])
+  const active: NavItem['page'] | null = route.page === 'unknown' ? null : (route.page as NavItem['page'])
 
   let page: JSX.Element
   switch (route.page) {
     case 'library':
       page = <LibraryPage />
-      break
-    case 'book':
-      page = route.id ? <BookDetailPage id={route.id} /> : <NotFound />
       break
     case 'notes':
       page = <NotesPage />
